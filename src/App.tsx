@@ -18,9 +18,11 @@ import {
 } from 'lucide-react'
 import { axes, categories, repo } from './catalog'
 import { rules } from './core/engine'
+import { dataRules } from './core/dataRules'
+import { appRules } from './core/appRules'
 import type { Audit } from './core/model'
 import { Help, type Panel } from './Help'
-import { FlowPreview } from './FlowPreview'
+import { PlatformPreview } from './PlatformPreview'
 import Report from './Report'
 
 function GithubMark() {
@@ -119,8 +121,8 @@ export default function App() {
       <header className="header">
         <div className="header-inner">
           <button className="brand" onClick={reset} title="Accueil">
-            <img src="./flow.svg" alt="" />
-            Power Flow Auditor
+            <img src="./platform.svg" alt="" />
+            Power Platform Auditor
           </button>
           <nav aria-label="Ressources">
             <button className="nav-item" onClick={() => show('guide')} aria-label="Guide d’utilisation">
@@ -151,7 +153,7 @@ export default function App() {
         </div>
       </header>
       {data ? (
-        <Report audit={data.audit} demo={data.demo} reset={reset} rules={() => show('rules')} />
+        <Report audit={data.audit} demo={data.demo} reset={reset} rules={show} />
       ) : (
         <main className="home wrap">
           <section className="hero">
@@ -161,16 +163,16 @@ export default function App() {
                 Analyse 100 % locale
               </button>
               <h1>
-                Auditez vos flux
+                Auditez vos solutions
                 <br />
-                <span>Power Automate</span>
+                <span>Power Platform</span>
               </h1>
               <p>
-                Identifiez les risques, optimisez les performances et documentez vos flux avant leur mise
-                en production.
+                Vérifiez vos applications Power Apps et vos flux Power Automate. Explorez les listes
+                SharePoint et les tables Dataverse associées.
               </p>
             </div>
-            <FlowPreview />
+            <PlatformPreview />
           </section>
           <section className="upload-surface" aria-label="Import de la solution">
             <div
@@ -195,7 +197,7 @@ export default function App() {
                 type="file"
                 ref={input}
                 hidden
-                accept=".zip,.json"
+                accept=".zip,.json,.msapp,.pa.yaml"
                 aria-label="Fichier à auditer"
                 onChange={(e) => {
                   select(e.target.files)
@@ -205,7 +207,7 @@ export default function App() {
               {busy ? (
                 <div className="working" role="status">
                   <LoaderCircle className="spin" />
-                  <h2>Analyse des flux en cours…</h2>
+                  <h2>Analyse locale en cours…</h2>
                   <button className="button secondary" onClick={stop}>
                     Annuler
                   </button>
@@ -218,10 +220,10 @@ export default function App() {
                   <h2>
                     {dragging
                       ? 'Relâchez le fichier pour lancer l’audit'
-                      : 'Glissez-déposez votre solution ici'}
+                      : 'Glissez-déposez votre fichier ici'}
                   </h2>
                   <p className="formats">
-                    Solution .zip jusqu’à 50 Mio <span>·</span> Flux .json jusqu’à 8 Mio
+                    Solution .zip <span>·</span> Application .msapp ou .pa.yaml <span>·</span> Flux .json
                   </p>
                   <div className="buttons">
                     <button className="button primary" onClick={() => input.current?.click()}>
@@ -250,7 +252,11 @@ export default function App() {
             <div className="section-title">
               <h2>Axes d’analyse</h2>
               <button className="link" onClick={() => show('rules')}>
-                Voir les {Object.keys(rules).length} règles <ArrowRight />
+                Voir les{' '}
+                {Object.keys(rules).length +
+                  Object.keys(appRules).length +
+                  Object.keys(dataRules).length}{' '}
+                règles <ArrowRight />
               </button>
             </div>
             <div className="axes">

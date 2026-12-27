@@ -1,4 +1,5 @@
-import type { Audit, Category, Finding, Flow, Severity, Step } from './model'
+import { originLabels } from './columns'
+import type { Assessment, Audit, CanvasApp, Category, Finding, Flow, Severity, Step } from './model'
 
 // Keep Mermaid layout work bounded, even when a solution has a dense dependency graph.
 const maxNodes = 60
@@ -133,9 +134,9 @@ function inventory(steps: Step[]): string[] {
 
 function flowSection(flow: Flow, index: number) {
   const lines = [
-    `## ${index + 1}. ${md(flow.name)} · ${flow.score}/100`,
+    `### ${index + 1}. ${md(flow.name)} · ${flow.score}/100`,
     '',
-    '### Diagramme des dépendances',
+    '#### Diagramme des dépendances',
     '',
     'Une flèche pleine indique une dépendance, avec succès attendu sauf indication contraire. Une flèche en pointillés indique l’entrée dans une branche ou un bloc. Une action qui dépend du bloc attend la fin de celui-ci.',
     '',
@@ -143,7 +144,7 @@ function flowSection(flow: Flow, index: number) {
     diagram(flow),
     '```',
     '',
-    '### Inventaire technique',
+    '#### Inventaire technique',
     '',
     'Les numéros renvoient aux étapes de ce tableau. Ils ne décrivent pas un ordre chronologique.',
     '',
@@ -151,12 +152,17 @@ function flowSection(flow: Flow, index: number) {
     '| --- | --- | --- | --- | --- | --- |',
     ...inventory(flow.steps),
     '',
-    '### Recommandations',
+    '#### Recommandations',
     '',
   ]
-  if (!flow.findings.length) lines.push('Aucun constat pour les règles appliquées.', '')
+  return lines.join('\n') + '\n' + recommendations(flow.findings)
+}
+
+function recommendations(findings: Finding[]) {
+  const lines: string[] = []
+  if (!findings.length) lines.push('Aucun constat pour les règles appliquées.', '')
   const grouped = new Map<string, Finding[]>()
-  for (const issue of flow.findings) {
+  for (const issue of findings) {
     const group = grouped.get(issue.rule)
     if (group) group.push(issue)
     else grouped.set(issue.rule, [issue])
@@ -166,7 +172,7 @@ function flowSection(flow: Flow, index: number) {
       const issue = issues[0]
       if (!issue || issue.severity !== severity) continue
       lines.push(
-        `#### ${severities[severity]} · ${categories[issue.category]} · ${md(issue.rule)}`,
+        `##### ${severities[severity]} · ${categories[issue.category]} · ${md(issue.rule)}`,
         '',
         `**${md(issue.title)}**`,
         '',
@@ -182,27 +188,34 @@ function flowSection(flow: Flow, index: number) {
 
 /** Export only the analysis model, never raw action inputs or the source definition. */
 export function markdown(audit: Audit): string {
-  const { flows, warnings } = audit
-  const average = flows.length
-    ? Math.round(flows.reduce((sum, f) => sum + f.score, 0) / flows.length)
-    : null
-  const counts = { critical: 0, warning: 0, info: 0 }
-  for (const flow of flows) for (const issue of flow.findings) counts[issue.severity]++
+  const { flows, apps = [], warnings } = audit
   const lines = [
-    `# Audit des flux · ${md(audit.name)}`,
+    `# Power Platform Auditor · ${md(audit.name)}`,
     '',
-    `**Score global** — ${average === null ? 'Non calculé' : average + '/100'} · ${flows.length} flux analysé${flows.length > 1 ? 's' : ''}`,
-    '',
-    `Critiques · ${counts.critical} | Avertissements · ${counts.warning} | Informations · ${counts.info}`,
-    '',
-    'Le score global est la moyenne arrondie des scores des flux analysés. Chaque flux est évalué sur quatre axes de même poids, chacun noté sur 100.',
+    'Les applications et les flux sont notés séparément. Chaque note est la moyenne des quatre axes, avec le même poids pour chacun. Les constats de structure des données sont hors notation.',
     '',
   ]
+  function summary(label: string, items: Assessment[]) {
+    const score = Math.round(items.reduce((sum, item) => sum + item.score, 0) / items.length)
+    const counts = { critical: 0, warning: 0, info: 0 }
+    for (const item of items) for (const issue of item.findings) counts[issue.severity]++
+    lines.push(
+      `## ${label} · ${score}/100`,
+      '',
+      `Critiques · ${counts.critical} | Avertissements · ${counts.warning} | Informations · ${counts.info}`,
+      '',
+    )
+  }
   if (warnings.length)
     lines.push('## Avertissements à l’import', '', ...warnings.map((w) => '- ' + md(w)), '')
-  if (flows.length)
+  if (apps.length) {
+    summary('Applications Power Apps', apps)
+    for (const app of apps) lines.push(appSection(app))
+  }
+  if (flows.length) {
+    summary('Flux Power Automate', flows)
     lines.push(
-      '## Synthèse par flux',
+      '### Synthèse par flux',
       '',
       '| Flux | Actions | Qualité | Performance | Sécurité | Fiabilité | Score |',
       '| --- | ---: | ---: | ---: | ---: | ---: | ---: |',
@@ -212,12 +225,99 @@ export function markdown(audit: Audit): string {
       ),
       '',
     )
-  for (const [i, flow] of flows.entries()) lines.push(flowSection(flow, i))
+    for (const [i, flow] of flows.entries()) lines.push(flowSection(flow, i))
+  }
+  if (apps.length) {
+    lines.push(
+      '## Données',
+      '',
+      'Schéma reconstitué selon les informations disponibles, colonnes préconfigurées comprises. Aucune ligne de données incluse.',
+      '',
+    )
+    for (const app of apps) lines.push(dataSection(app))
+  }
   lines.push(
     '---',
     '',
-    `Power Flow Auditor · Analyse statique locale. Chaque diagramme affiche au maximum ${maxNodes} étapes et ${maxEdges} liens. L’inventaire reprend toutes les étapes analysées. Les résultats restent à confirmer par une revue et des tests d’exécution.`,
+    `Power Platform Auditor · Analyse statique locale. Chaque diagramme affiche au maximum ${maxNodes} éléments et ${maxEdges} liens. L’inventaire reprend toutes les étapes analysées. Les résultats restent à confirmer par une revue et des tests d’exécution.`,
     '',
+  )
+  return lines.join('\n')
+}
+
+export function appDiagram(app: CanvasApp) {
+  const lines = ['flowchart LR']
+  const pages = app.pages.slice(0, Math.min(maxNodes, Math.max(40, maxNodes - app.sources.length)))
+  const sources = app.sources.slice(0, maxNodes - pages.length)
+  const ids = new Map(pages.map((page, i) => [page.name, 'p' + i]))
+  const links = new Set<string>()
+  for (const [i, page] of pages.entries()) {
+    lines.push(`  p${i}["${label(page.name) || page.kind}"]`)
+    for (const to of page.destinations) if (ids.has(to)) links.add(`  p${i} --> ${ids.get(to)}`)
+  }
+  for (const [i, source] of sources.entries()) {
+    lines.push(`  s${i}[("${label(source.name) || 'Source'} · ${source.kind}")]`)
+    for (const u of source.usages) if (ids.has(u.page)) links.add(`  ${ids.get(u.page)} -.-> s${i}`)
+  }
+  lines.push(...Array.from(links).slice(0, maxEdges))
+  if (app.pages.length + app.sources.length > maxNodes || links.size > maxEdges)
+    lines.push('  partial["Aperçu partiel"]')
+  return lines.join('\n')
+}
+
+function appSection(app: CanvasApp) {
+  const lines = [
+    `### Application · ${md(app.name)} · ${app.score}/100`,
+    '',
+    `Qualité ${app.scores.quality} · Performance ${app.scores.performance} · Sécurité ${app.scores.security} · Fiabilité ${app.scores.reliability}`,
+    '',
+    `**${app.formulas} propriétés analysées** · ${app.format}`,
+    '',
+    'Les flèches indiquent la navigation. Les pointillés relient les écrans aux données.',
+    '',
+    '```mermaid',
+    appDiagram(app),
+    '```',
+    '',
+    '#### Écrans et composants',
+    '',
+    ...app.pages.map(
+      (p) =>
+        `- ${p.kind} · **${md(p.name)}** · ${p.controls.map((c) => md(c.name) + ' (' + md(c.type) + ')').join(', ') || 'Aucun contrôle'}`,
+    ),
+    '',
+    '#### Recommandations',
+    '',
+    recommendations(app.findings),
+  ]
+  return lines.join('\n')
+}
+
+function dataSection(app: CanvasApp) {
+  const lines = [`### Sources de ${md(app.name)}`, '']
+  if (!app.sources.length) lines.push('Aucune source identifiable.', '')
+  for (const s of app.sources) {
+    lines.push(
+      `#### ${md(s.name)} · ${s.kind} · ${s.inferred ? 'déduite' : 'déclarée'}`,
+      '',
+      '| Colonne | Nom technique | Type | Configuration | Origine | Relation |',
+      '| --- | --- | --- | --- | --- | --- |',
+      ...s.columns.map(
+        (c) =>
+          `| ${md(c.name)} | ${md(c.logicalName)} | ${c.type}${c.primary ? ' · clé' : ''}${c.required ? ' · obligatoire' : ''} | ${originLabels[c.origin]}${c.estimated ? ' (estimée)' : ''} | ${c.inferred ? 'Formule' : 'Métadonnées'} | ${md(c.target || '—')} |`,
+      ),
+      '',
+      ...s.usages.map(
+        (u) =>
+          '- ' + u.mode + ' · ' + [u.page, u.control, u.property].filter(Boolean).map(md).join(' › '),
+      ),
+      '',
+    )
+  }
+  lines.push(
+    '#### Constats sur les données',
+    '',
+    recommendations(app.sources.flatMap((s) => s.findings)),
   )
   return lines.join('\n')
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Download, ZoomIn, ZoomOut, LoaderCircle, FileCode, Waypoints } from 'lucide-react'
 import { diagram } from './core/documentation'
 import type { Flow } from './core/model'
@@ -10,11 +10,21 @@ interface Props {
   change: (id: string) => void
 }
 
-function DiagramView({ flow }: { flow: Flow }) {
+export function DiagramView({
+  source,
+  name,
+  app = false,
+}: {
+  source: string
+  name: string
+  app?: boolean
+}) {
+  const file = app ? 'application' : 'flux'
+
   const [graph, setGraph] = useState<{ url: string; svg: string; width: number } | null>(null)
   const [error, setError] = useState(false)
   const [scale, zoom] = useState(100)
-  const source = diagram(flow)
+  const frame = useRef<HTMLDivElement>(null)
   useEffect(() => {
     let released = false,
       url = ''
@@ -23,6 +33,10 @@ function DiagramView({ flow }: { flow: Flow }) {
       .then((output) => {
         if (released) return
         url = URL.createObjectURL(new Blob([output.svg], { type: 'image/svg+xml' }))
+        if (app && frame.current) {
+          const available = frame.current.clientWidth - 44
+          zoom(Math.max(25, Math.min(100, Math.floor((100 * available) / output.width))))
+        }
         setGraph({ ...output, url })
       })
       .catch(() => {
@@ -32,7 +46,7 @@ function DiagramView({ flow }: { flow: Flow }) {
       released = true
       if (url) URL.revokeObjectURL(url)
     }
-  }, [source])
+  }, [source, app])
   return (
     <>
       <div className="bar">
@@ -41,7 +55,7 @@ function DiagramView({ flow }: { flow: Flow }) {
             className="icon-btn"
             disabled={scale <= 25}
             aria-label="Réduire"
-            onClick={() => zoom(scale - 25)}
+            onClick={() => zoom(Math.max(25, scale - 25))}
           >
             <ZoomOut />
           </button>
@@ -52,32 +66,38 @@ function DiagramView({ flow }: { flow: Flow }) {
             className="icon-btn"
             aria-label="Agrandir"
             disabled={scale >= 250}
-            onClick={() => zoom(scale + 25)}
+            onClick={() => zoom(Math.min(250, scale + 25))}
           >
             <ZoomIn />
           </button>
         </div>
         <div>
-          <button className="link" onClick={() => download(source, 'flux.mmd')}>
+          <button className="link" onClick={() => download(source, file + '.mmd')}>
             <FileCode />
             Mermaid
           </button>
           <button
             className="link"
             disabled={!graph}
-            onClick={() => graph && download(graph.svg, 'flux.svg', 'image/svg+xml')}
+            onClick={() => graph && download(graph.svg, file + '.svg', 'image/svg+xml')}
           >
             <Download />
             SVG
           </button>
         </div>
       </div>
-      <div className="canvas" tabIndex={0} role="region" aria-label="Diagramme du flux">
+      <div
+        ref={frame}
+        className="canvas"
+        tabIndex={0}
+        role="region"
+        aria-label={app ? 'Carte de l’application' : 'Diagramme du flux'}
+      >
         {error ? (
           <p role="alert">Rendu impossible. Téléchargez le code Mermaid pour examiner le graphe.</p>
         ) : graph ? (
           <img
-            alt={'Diagramme de ' + flow.name}
+            alt={'Diagramme de ' + name}
             src={graph.url}
             style={{ width: Math.min(16000, (graph.width * scale) / 100) }}
           />
@@ -86,8 +106,10 @@ function DiagramView({ flow }: { flow: Flow }) {
         )}
       </div>
       <p className="caption">
-        Les flèches indiquent les dépendances. Les pointillés marquent l’entrée dans une branche ou un
-        bloc. L’aperçu affiche jusqu’à 60 étapes et 110 liens.
+        {app
+          ? 'Les flèches indiquent la navigation et les pointillés les sources utilisées.'
+          : 'Les flèches indiquent les dépendances. Les pointillés marquent l’entrée dans une branche ou un bloc.'}{' '}
+        L’aperçu affiche jusqu’à 60 éléments et 110 liens.
       </p>
     </>
   )
@@ -119,7 +141,7 @@ export default function Documentation({ flow, flows, change }: Props) {
       <div className="doc-grid">
         <div>
           <h3>Diagramme du flux</h3>
-          <DiagramView key={flow.id} flow={flow} />
+          <DiagramView key={flow.id} source={diagram(flow)} name={flow.name} />
         </div>
         <div>
           <h3>Inventaire · {flow.steps.length} étapes</h3>

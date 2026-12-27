@@ -66,6 +66,7 @@ test('dépôt de ZIP, score, filtres, priorité et thème sombre', async ({ page
 })
 
 async function openDocumentation(page: Page) {
+  await page.locator('.scope.flows').click()
   await page.getByRole('button', { name: 'Documentation' }).click()
   const diagram = page.getByAltText(/^Diagramme/).first()
   await expect(diagram).toBeVisible()
@@ -213,4 +214,154 @@ test.describe('Affichage mobile', () => {
     await openDocumentation(page)
     await checkWidth()
   })
+})
+
+test('Power Apps hors ligne, relations Dataverse et extrait SharePoint privé', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const unexpected = monitorRequests(context, baseURL!)
+  await page.goto('/')
+  await page.waitForFunction(() => !!navigator.serviceWorker?.controller)
+  await context.setOffline(true)
+  await page.reload()
+  await openDemo(page)
+  await expect(page.locator('.dial')).toContainText('91')
+  await page.getByRole('button', { name: 'Écrans et contrôles' }).click()
+  await expect(page.getByAltText('Diagramme de Suivi des demandes')).toBeVisible()
+  await page.getByRole('button', { name: 'Demandes', exact: true }).click()
+  await expect(page.getByText('Liste SharePoint')).toBeVisible()
+  await expect(page.getByText('Exemples fictifs')).toBeVisible()
+  await page.getByLabel('Ouvrir un extrait CSV ou JSON').setInputFiles({
+    name: 'demandes.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('ID;Title;Service;Secret\n42;masque;' + marker + ';non_affiche'),
+  })
+  await expect(page.getByRole('cell', { name: marker })).toBeVisible()
+  await expect(page.locator('body')).not.toContainText('non_affiche')
+  await expect(page.getByRole('cell', { name: 'masque' })).toHaveCount(0)
+  const standard = page.getByLabel('Afficher les colonnes préconfigurées')
+  await standard.check()
+  await expect(page.getByRole('cell', { name: 'masque' })).toBeVisible()
+  await standard.uncheck()
+  await expect(page.getByRole('cell', { name: 'masque' })).toHaveCount(0)
+  await expect(page.getByRole('cell', { name: marker })).toBeVisible()
+  await page.getByRole('button', { name: 'Exporter' }).click()
+  const pending = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Résultats JSON' }).click()
+  const json = await readFile(await (await pending).path(), 'utf8')
+  expect(json).not.toContain(marker)
+  expect(json).not.toContain('Patch(')
+  expect(json).toContain('SharePoint')
+  await page.getByRole('button', { name: /^Clients Dataverse/ }).click()
+  await page.getByRole('button', { name: 'Colonnes et relations' }).click()
+  await expect(page.getByText('ID client', { exact: true })).toHaveCount(0)
+  await standard.check()
+  await expect(page.getByText('ID client', { exact: true })).toBeVisible()
+  await standard.uncheck()
+  await page.getByRole('button', { name: 'Contacts', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Contacts' })).toBeVisible()
+  await page.getByRole('button', { name: /^Demandes SharePoint/ }).click()
+  await expect(page.locator('body')).not.toContainText(marker)
+  expect(unexpected).toEqual([])
+})
+
+test('solution mixte sur mobile, navigation entre application, données et flux', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await page.goto('/')
+  const { demoApp, demoZip } = await import('../src/core/demo')
+  const { unzipSync } = await import('fflate')
+  const archive = zipSync({ ...unzipSync(demoZip()), 'CanvasApps/demo.msapp': demoApp() })
+  await page
+    .getByLabel('Fichier à auditer')
+    .setInputFiles({ name: 'Mixte.zip', mimeType: 'application/zip', buffer: Buffer.from(archive) })
+  await expect(page.locator('h1')).toHaveText('Commandes clients')
+  for (const name of ['Applications', 'Données', 'Flux']) {
+    await page
+      .locator('.scope-nav')
+      .getByRole('button', { name: new RegExp(name) })
+      .click()
+    if (name === 'Données') {
+      await expect(page.locator('.dial')).toHaveCount(0)
+      await expect(page.getByText('Exemples fictifs')).toBeVisible()
+      await expect(page.getByRole('columnheader')).toHaveCount(3)
+      await page.getByLabel('Afficher les colonnes préconfigurées').check()
+      await expect(page.getByRole('columnheader')).toHaveCount(5)
+    } else {
+      const isApp = name === 'Applications'
+      const issues = await page.locator('.issue b').allTextContents()
+      expect(issues.length).toBeGreaterThan(0)
+      expect(issues.every((id) => id.startsWith('APP-') === isApp)).toBe(true)
+      await page.getByRole('button', { name: isApp ? 'Écrans et contrôles' : 'Documentation' }).click()
+      await expect(page.locator('.canvas img')).toBeVisible()
+    }
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+    ).toBeLessThanOrEqual(0)
+  }
+})
+
+test('les trois rubriques isolent leurs scores, constats et filtres', async ({ page }) => {
+  await page.goto('/')
+  await openDemo(page)
+  await expect(page).toHaveTitle(/Power Platform Auditor/)
+  await expect(page.locator('.dial')).toContainText('91')
+  await page.getByLabel('Axe', { exact: true }).selectOption('performance')
+  await expect(page.locator('.issue')).toHaveCount(1)
+  await page.locator('.scope.flows').click()
+  await expect(page.getByLabel('Axe', { exact: true })).toHaveValue('')
+  await expect(page.locator('.dial')).not.toContainText('91')
+  await page.locator('.score-help').click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('APP-01')).toHaveCount(0)
+  await expect(dialog.getByText('QUA-01')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.locator('.scope.data').click()
+  await expect(page.locator('.score-help')).toHaveCount(0)
+  await page.getByRole('button', { name: /Constats sur les données/ }).click()
+  await expect(page.locator('.data-checks')).toBeVisible()
+  await expect(page.locator('.issue')).toHaveCount(0)
+})
+
+test('une table entièrement standard reste consultable et ses constats restent hors du score', async ({
+  page,
+}) => {
+  await page.goto('/')
+  const archive = zipSync({
+    'Src/Page.pa.yaml': strToU8('Screens:\n  Accueil:\n    Properties:\n      Fill: =Color.White'),
+    'References/DataSources.json': strToU8(
+      JSON.stringify({
+        DataSources: [
+          {
+            Name: 'Contacts',
+            Type: 'NativeCDSDataSourceInfo',
+            Columns: [{ Name: 'fullname', DisplayName: 'Nom complet', IsCustomAttribute: false }],
+          },
+          { Name: 'Autre', Columns: [{ Name: 'Champ inconnu' }] },
+        ],
+      }),
+    ),
+  })
+  await page.getByLabel('Fichier à auditer').setInputFiles({
+    name: 'Exemple.msapp',
+    mimeType: 'application/octet-stream',
+    buffer: Buffer.from(archive),
+  })
+  await expect(page.locator('.scope.flows')).toHaveCount(0)
+  await expect(page.locator('.dial')).toContainText('100')
+  await page.locator('.scope.data').click()
+  await expect(page.getByRole('status')).toContainText('Aucune colonne personnalisée')
+  await expect(page.getByRole('columnheader')).toHaveCount(0)
+  await page.getByLabel('Afficher les colonnes préconfigurées').check()
+  await expect(page.getByRole('columnheader')).toContainText('Nom complet')
+  await page.getByRole('button', { name: /^Autre/ }).click()
+  await expect(page.getByRole('columnheader')).toHaveCount(0)
+  await page.getByLabel('Origine indéterminée').check()
+  await expect(page.getByRole('columnheader')).toContainText('Champ inconnu')
+  await page.getByRole('button', { name: /Constats sur les données/ }).click()
+  await expect(page.getByText('DAT-02')).toBeVisible()
+  await page.locator('.scope.apps').click()
+  await expect(page.locator('.dial')).toContainText('100')
+  await expect(page.getByText('DAT-02')).toHaveCount(0)
 })

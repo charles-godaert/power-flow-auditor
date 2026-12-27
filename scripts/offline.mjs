@@ -7,10 +7,10 @@ import { fileURLToPath } from 'node:url'
 // polices sont disponibles même s'ils n'ont pas encore été utilisés.
 const dist = fileURLToPath(new URL('../dist/', import.meta.url))
 // Vite identifie les paquets du graphe JavaScript principal. Les polices et
-// la dépendance du worker sont distribuées avec leurs licences également.
+// les dépendances du worker sont distribuées avec leurs licences également.
 const notices = join(dist, 'third-party-licenses.txt')
 let licenses = (await readFile(notices, 'utf8')).split('\n## Ressources supplémentaires')[0]
-for (const name of ['fflate', '@fontsource-variable/inter', '@fontsource-variable/manrope']) {
+for (const name of ['fflate', 'yaml', '@fontsource-variable/inter', '@fontsource-variable/manrope']) {
   if (licenses.includes('## ' + name + ' - ')) continue
   if (!licenses.includes('## Ressources supplémentaires'))
     licenses += '\n## Ressources supplémentaires\n'

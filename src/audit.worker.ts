@@ -7,7 +7,7 @@ self.onmessage = async ({ data }: MessageEvent<File | null>) => {
       self.postMessage({ error: 'Le fichier dépasse la limite de 50 Mio.' })
       return
     }
-    const bytes = data ? new Uint8Array(await data.arrayBuffer()) : demoZip()
+    const bytes = data ? new Uint8Array(await data.arrayBuffer()) : demoZip(true)
     const result = importSolution(bytes, data?.name ?? 'Démonstration.zip')
     self.postMessage({ result })
   } catch (err) {

@@ -1,0 +1,300 @@
+import { classifyColumns } from './columns'
+import { appRules } from './appRules'
+import { penalties } from './engine'
+import { embeddedSecret, safeLabel, sensitiveKey } from './labels'
+import type { CanvasApp, CanvasPage, DataSource, Usage } from './model'
+import type { SourceIndex } from './sources'
+
+export interface Control {
+  name: string
+  type: string
+  properties: Record<string, string>
+  children: Control[]
+}
+export interface Page extends Control {
+  kind: CanvasPage['kind']
+}
+
+type Mode = Usage['mode']
+const calls = new Map<string, Mode>()
+for (const name of [
+  'filter',
+  'lookup',
+  'sort',
+  'sortbycolumns',
+  'search',
+  'first',
+  'last',
+  'firstn',
+  'lastn',
+  'refresh',
+  'defaults',
+  'showcolumns',
+  'countrows',
+  'distinct',
+  'forall',
+  'choices',
+])
+  calls.set(name, 'Lecture')
+for (const name of ['patch', 'update', 'updateif', 'collect', 'clearcollect'])
+  calls.set(name, 'Écriture')
+for (const name of ['remove', 'removeif']) calls.set(name, 'Suppression')
+
+// Lexer limité aux identifiants, appels et séparateurs utiles. Les commentaires et les
+// chaînes ne peuvent pas devenir des noms de sources ni simuler un appel.
+function tokenize(text: string) {
+  const tokens: string[] = []
+  let secret = false,
+    http = false
+  const parts =
+    /\/\/[^\r\n]*|\/\*[\s\S]*?(?:\*\/|$)|"(?:""|[^"])*(?:"|$)|'(?:''|[^'])*(?:'|$)|[\p{L}_][\p{L}\p{M}\p{N}_]*|\d+|[^\s]/gu
+  for (const [part] of text.matchAll(parts)) {
+    if (part.startsWith('//') || part.startsWith('/*')) continue
+    if (tokens.length > 20000) throw new RangeError()
+    if (part.startsWith('"')) {
+      const value = part.slice(1, -1)
+      if (embeddedSecret.test(value) || (value.trim() && sensitiveKey(identifier(tokens.at(-2)))))
+        secret = true
+      if (/^http:\/\//i.test(value) && /^(launch|download)$/i.test(tokens.at(-2) ?? '')) http = true
+      tokens.push('"')
+    } else if (
+      part === ']' &&
+      tokens.at(-3) === '[' &&
+      tokens.at(-2) === '@' &&
+      identifier(tokens.at(-1))
+    ) {
+      tokens.splice(-3, 2)
+    } else tokens.push(part)
+  }
+  return { tokens, secret, http }
+}
+function identifier(token?: string) {
+  if (!token || token.length > 200) return ''
+  if (token.startsWith("'") && token.endsWith("'")) return token.slice(1, -1).replaceAll("''", "'")
+  return /^[\p{L}_]/u.test(token) && !/^(true|false|self|parent|thisitem|thisrecord|blank)$/i.test(token)
+    ? token
+    : ''
+}
+// Les références globales [@Table] sont équivalentes ici au nom de la table.
+function tableName(tokens: string[]) {
+  let i = tokens[0] === '=' ? 1 : 0
+  while (tokens[i + 1] === '(' && calls.get(tokens[i].toLowerCase()) === 'Lecture') i += 2
+  if (
+    tokens[i + 1] === '.' ||
+    tokens[i + 1] === '(' ||
+    (tokens.length > i + 1 && ![',', ';', ')'].includes(tokens[i + 1]))
+  )
+    return ''
+  return identifier(tokens[i])
+}
+
+type Note = (rule: keyof typeof appRules, detail: string, property?: string) => void
+type Context = {
+  index: SourceIndex
+  pageNames: Map<string, string>
+  pending: { name: string; usage: Usage }[]
+  copies: Map<DataSource, DataSource>
+}
+
+export function analyzeApp(app: CanvasApp, pages: Page[], index: SourceIndex) {
+  const forms = new Map<string, DataSource>()
+  const pending: { name: string; usage: Usage }[] = []
+  const pageNames = new Map(pages.map((p) => [p.name.toLowerCase(), safeLabel(p.name)]))
+  const context: Context = { index, pageNames, pending, copies: new Map() }
+  let controls = 0
+
+  function inspect(node: Control, page: CanvasPage, parent?: DataSource, root = false) {
+    const name = safeLabel(node.name)
+    const properties = Object.entries(node.properties)
+    app.formulas += properties.length
+    if (++controls > 5000 || app.formulas > 50000) throw new RangeError()
+    if (!root) page.controls.push({ name, type: safeLabel(node.type), formulas: properties.length })
+
+    function note(rule: keyof typeof appRules, detail: string, property = '') {
+      const metadata = appRules[rule]
+      const path = [page.name, root ? '' : name, property].filter(Boolean).join(' › ')
+      app.findings.push({ rule, path, detail, ...metadata })
+      const { category, severity } = metadata
+      app.scores[category] = Math.max(0, app.scores[category] - penalties[severity])
+    }
+    if (
+      !root &&
+      /^(?:button|label|textinput|gallery|form|icon|dropdown|combobox|image|rectangle|container|checkbox|toggle)\d+(?:_\d+)*$/i.test(
+        name,
+      )
+    )
+      note('APP-01', 'Le contrôle porte encore un nom numéroté par défaut.')
+
+    let binding = parent
+    // Identifier la table du contrôle avant de parcourir ses enfants (cartes et galeries).
+    const bindings = properties.filter(([p]) => /^(items|datasource)$/i.test(p))
+    for (const [, formula] of bindings) {
+      const { tokens } = tokenize(formula)
+      const first = tableName(tokens)
+      if (first) {
+        binding = index.find(first) ?? index.add(first)
+        if (/form/i.test(node.type)) forms.set(node.name.toLowerCase(), binding)
+      }
+    }
+    for (const [rawProperty, formula] of properties) {
+      inspectFormula(context, page, root ? '' : name, binding, note, rawProperty, formula)
+    }
+    for (const child of node.children) inspect(child, page, binding)
+  }
+
+  for (const root of pages) {
+    const page: CanvasPage = {
+      name: safeLabel(root.name),
+      kind: root.kind,
+      controls: [],
+      destinations: [],
+    }
+    app.pages.push(page)
+    inspect(root, page, undefined, true)
+  }
+  for (const { name, usage } of pending) {
+    const source = forms.get(name)
+    if (source) index.record(source, usage)
+  }
+  for (const source of index.sources) classifyColumns(source)
+  for (const [collection, origin] of context.copies) {
+    for (const c of origin.columns)
+      index.column(collection, c.logicalName, {
+        name: c.name,
+        type: c.type,
+        inferred: true,
+        origin: c.origin,
+        estimated: c.estimated,
+      })
+  }
+  app.score = Object.values(app.scores).reduce((a, b) => a + b, 0) / 4
+}
+
+function inspectFormula(
+  { index, pageNames, pending, copies }: Context,
+  page: CanvasPage,
+  control: string,
+  binding: DataSource | undefined,
+  note: Note,
+  rawProperty: string,
+  formula: string,
+) {
+  const property = safeLabel(rawProperty)
+  const propertyKey = property.toLowerCase()
+  const { tokens: t, secret, http } = tokenize(formula)
+  const usage = (mode: Mode): Usage => ({ page: page.name, control, property, mode })
+  const touches = new Map<DataSource, Mode>()
+  const mark = (source: DataSource, mode: Mode) => {
+    if (!touches.has(source) || mode === 'Suppression' || mode === 'Écriture') touches.set(source, mode)
+  }
+  if (secret)
+    note('APP-04', 'Une valeur littérale évoque une clé ou un jeton. Sa valeur est masquée.', property)
+  if (http) note('APP-08', 'Une formule ouvre une adresse HTTP.', property)
+  if (propertyKey === 'datafield' && binding) {
+    const field = /^\s*=?\s*"([^"]{1,200})"\s*$/.exec(formula)?.[1]
+    if (field) {
+      index.column(binding, field)
+      mark(binding, 'Liaison')
+    }
+  }
+  const stack: { call: string; source?: DataSource; argument: number }[] = []
+  let repeated = false,
+    copied = false,
+    unhandled = false,
+    removeAll = false,
+    navigate = false
+  for (let i = 0; i < t.length; i++) {
+    const token = t[i]
+    if (token === ')') {
+      stack.pop()
+      continue
+    }
+    const scope = stack.at(-1)
+    if (token === ',' || token === ';') {
+      if (scope) scope.argument++
+      continue
+    }
+    if (token === '(') {
+      const call = (t[i - 1] ?? '').toLowerCase()
+      const first = identifier(t[i + 1])
+      const mode = calls.get(call)
+      let source: DataSource | undefined
+      if (call === 'navigate') {
+        navigate = true
+        const target = pageNames.get(first.toLowerCase())
+        if (target && !page.destinations.includes(target)) page.destinations.push(target)
+      }
+      if (call === 'submitform' && first)
+        pending.push({ name: first.toLowerCase(), usage: usage('Écriture') })
+      if (mode && first && t[i + 2] !== '(' && t[i + 2] !== '.') {
+        const collection = call === 'clearcollect' || call === 'collect'
+        source = index.find(first) ?? index.add(first, collection ? 'Collection' : 'Indéterminée')
+        if (collection && source.inferred) source.kind = 'Collection'
+        mark(source, mode)
+        if (call === 'clearcollect' && [',', ';'].includes(t[i + 2])) {
+          const from = identifier(t[i + 3])
+          if (from && t[i + 4] !== '(' && t[i + 4] !== '.') {
+            const origin = index.find(from) ?? index.add(from)
+            mark(origin, 'Lecture')
+            copied ||= origin.kind !== 'Collection'
+            if (source.kind === 'Collection' && origin !== source) copies.set(source, origin)
+          }
+        }
+        if (source.kind !== 'Collection') {
+          if (call === 'removeif' && /^true$/i.test(t[i + 3]) && t[i + 4] === ')') removeAll = true
+          if (mode !== 'Lecture' && !stack.some((s) => s.call === 'iferror')) unhandled = true
+          if (
+            stack.some((s) => s.call === 'forall') &&
+            /^(lookup|patch|remove|update|filter)$/.test(call)
+          )
+            repeated = true
+        }
+      }
+      if (stack.length >= 80) throw new RangeError()
+      stack.push({ call, source, argument: 0 })
+      continue
+    }
+    const key = identifier(token)
+    if (key && t[i - 1] !== '.' && t[i + 1] !== '(' && t[i + 1] !== ':') {
+      const source = index.find(key)
+      if (source) {
+        mark(source, propertyKey === 'datasource' ? 'Liaison' : 'Lecture')
+        if (t[i + 1] === '.') index.column(source, identifier(t[i + 2]))
+      }
+    }
+    if (/^this(item|record)$/i.test(token) && t[i + 1] === '.') {
+      const source = /^thisitem$/i.test(token) ? binding : (scope?.source ?? binding)
+      if (source) {
+        index.column(source, identifier(t[i + 2]))
+        mark(source, 'Lecture')
+      }
+    }
+    if (scope?.source && scope.argument && key && t[i - 1] !== '.' && t[i + 1] !== '(') {
+      if (
+        (t[i + 1] === ':' &&
+          ['patch', 'update', 'updateif', 'collect', 'clearcollect'].includes(scope.call)) ||
+        (['filter', 'lookup', 'sort', 'showcolumns', 'distinct', 'removeif'].includes(scope.call) &&
+          [',', ';', '('].includes(t[i - 1]) &&
+          ['=', '<', '>', ',', ';', ')', '.'].includes(t[i + 1]))
+      )
+        index.column(scope.source, key)
+    }
+  }
+  if (copied)
+    note(
+      'APP-02',
+      'ClearCollect charge directement une table. Sur une grande source, la collection peut être incomplète.',
+      property,
+    )
+  if (repeated) note('APP-03', 'Un accès aux données se trouve dans une boucle ForAll.', property)
+  if (removeAll) note('APP-06', 'RemoveIf utilise une condition toujours vraie sur la source.', property)
+  else if (unhandled && !t.some((token, i) => /^errors$/i.test(token) && t[i + 1] === '('))
+    note(
+      'APP-05',
+      'Une opération de modification apparaît sans IfError englobant ni contrôle Errors dans cette propriété.',
+      property,
+    )
+  if (navigate && propertyKey === 'onstart')
+    note('APP-07', 'OnStart contient un appel à Navigate.', property)
+  for (const [source, mode] of touches) index.record(source, usage(mode))
+}

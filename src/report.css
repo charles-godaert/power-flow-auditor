@@ -713,3 +713,136 @@ select {
     display: none;
   }
 }
+
+.scope-nav {
+  display: flex;
+  gap: 14px;
+  margin: 0 0 21px;
+}
+.scope {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  text-align: left;
+  padding: 15px 19px;
+  gap: 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--head);
+  font-size: 16px;
+  font-weight: 690;
+  letter-spacing: -0.025em;
+  --accent: var(--brand);
+  --tint: var(--soft);
+}
+.scope.apps {
+  --accent: var(--purple);
+  --tint: var(--violet);
+}
+.scope.data {
+  --accent: var(--ok);
+  --tint: var(--mint);
+}
+.scope-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: var(--tint);
+  color: var(--accent);
+}
+.scope-icon svg {
+  width: 22px;
+  height: 22px;
+}
+.scope small {
+  display: block;
+  font-size: 12px;
+  font-weight: 470;
+  color: var(--muted);
+  letter-spacing: 0;
+}
+.scope b {
+  margin-left: auto;
+  color: var(--accent);
+  background: var(--tint);
+  border-radius: 8px;
+  font-size: 13px;
+  min-width: 26px;
+  padding: 2px 7px;
+  text-align: center;
+}
+.scope:hover {
+  border-color: var(--accent);
+}
+.scope[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 0.5px var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--tint) 48%, var(--surface));
+}
+.scope[aria-pressed='true'] .scope-icon {
+  background: var(--accent);
+  color: var(--surface);
+}
+.audit-workspace.apps .tabs,
+.audit-workspace.apps .page-links {
+  --brand: var(--purple);
+  --soft: var(--violet);
+}
+.data-workspace {
+  --brand: var(--ok);
+  --soft: var(--mint);
+  --dashes: var(--ok);
+  margin-top: 0;
+}
+@media (max-width: 820px) {
+  .scope-nav {
+    gap: 8px;
+  }
+  .scope {
+    font-size: 14px;
+    gap: 8px;
+    padding: 12px;
+  }
+  .scope-icon {
+    width: 34px;
+    height: 34px;
+  }
+  .scope-icon svg {
+    width: 19px;
+    height: 19px;
+  }
+  .scope small {
+    font-size: 11px;
+  }
+}
+@media (max-width: 680px) {
+  .scope-nav {
+    margin-bottom: 14px;
+    gap: 6px;
+  }
+  .scope {
+    justify-content: center;
+    flex-direction: column;
+    text-align: center;
+    padding: 10px 0 8px;
+    gap: 5px;
+    font-size: clamp(11px, 3.3vw, 14px);
+  }
+  .scope b,
+  .scope small {
+    display: none;
+  }
+  .scope:only-child {
+    flex-direction: row;
+    gap: 10px;
+  }
+  .scope:only-child small {
+    display: inline;
+    padding-left: 7px;
+  }
+}

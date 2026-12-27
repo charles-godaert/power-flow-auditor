@@ -9,6 +9,8 @@ import {
   CircleHelp,
   ListChecks,
   Workflow,
+  PanelsTopLeft,
+  Database,
   CheckCircle2,
   BookOpen,
   AlertTriangle,
@@ -17,15 +19,19 @@ import {
   ArrowUpRight,
   CircleCheckBig,
 } from 'lucide-react'
-import type { Category, Audit, Flow, Severity } from './core/model'
+import type { Category, Audit, Flow, Severity, Assessment, CanvasApp } from './core/model'
 import { axes, categories, levels, priorities, download } from './catalog'
 import { markdown } from './core/documentation'
 import Documentation from './Documentation'
+import CanvasReport from './CanvasReport'
+import DataReport from './DataReport'
 
-type Props = { audit: Audit; demo: boolean; reset: () => void; rules: () => void }
-type Tab = 'findings' | 'flows' | 'docs'
+type Scope = 'apps' | 'flows' | 'data'
+type Props = { audit: Audit; demo: boolean; reset: () => void; rules: (scope: 'apps' | 'flows') => void }
+type Tab = 'findings' | 'list' | 'docs' | 'screens'
 
 function ExportMenu({ audit }: { audit: Audit }) {
+  const filename = audit.apps?.length ? 'audit-power-platform' : 'audit-flux'
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -60,7 +66,7 @@ function ExportMenu({ audit }: { audit: Audit }) {
         <div className="menu card">
           <button
             onClick={() => {
-              download(markdown(audit), 'audit-flux.md', 'text/markdown')
+              download(markdown(audit), filename + '.md', 'text/markdown')
               setOpen(false)
             }}
           >
@@ -68,13 +74,16 @@ function ExportMenu({ audit }: { audit: Audit }) {
           </button>
           <button
             onClick={() => {
-              download(JSON.stringify(audit, null, 2), 'audit-flux.json', 'application/json')
+              download(JSON.stringify(audit, null, 2), filename + '.json', 'application/json')
               setOpen(false)
             }}
           >
             <FileJson /> Résultats JSON
           </button>
-          <p>Les deux fichiers incluent les noms des flux et des actions. Vérifiez-les avant partage.</p>
+          <p>
+            Rapport complet, toutes rubriques et colonnes incluses. Les extraits locaux restent exclus.
+            Vérifiez les noms métier avant partage.
+          </p>
         </div>
       )}
     </div>
@@ -82,19 +91,21 @@ function ExportMenu({ audit }: { audit: Audit }) {
 }
 
 function Summary({
-  flows,
+  label,
+  items,
   rules,
   filter,
 }: {
-  flows: Flow[]
+  label: string
+  items: Assessment[]
   rules: () => void
   filter: (axis: Category) => void
 }) {
   const mean = (key?: Category) =>
-    Math.round(flows.reduce((sum, f) => sum + (key ? f.scores[key] : f.score), 0) / flows.length)
+    Math.round(items.reduce((sum, f) => sum + (key ? f.scores[key] : f.score), 0) / items.length)
   const score = mean()
   const count = priorities.map((key) =>
-    flows.reduce((sum, flow) => sum + flow.findings.filter((f) => f.severity === key).length, 0),
+    items.reduce((sum, flow) => sum + flow.findings.filter((f) => f.severity === key).length, 0),
   )
   const total = count.reduce((sum, n) => sum + n, 0)
   return (
@@ -119,7 +130,7 @@ function Summary({
         </div>
         <div>
           <button className="score-help" onClick={rules} title="Comprendre le calcul">
-            Score global <CircleHelp size={15} />
+            {label} <CircleHelp size={15} />
           </button>
           <p>
             {total === 0 ? 'Aucun constat' : count[0] ? 'À traiter en priorité' : 'Points à vérifier'}
@@ -200,53 +211,21 @@ function FlowList({ flows, open }: { flows: Flow[]; open: (id: string, tab: Tab)
 }
 
 export default function Report({ audit, demo, reset, rules }: Props) {
-  const [tab, selectTab] = useState<Tab>('findings')
-  const [flow, selectFlow] = useState('')
-  const [axis, setAxis] = useState<Category | ''>('')
-  const [severity, setSeverity] = useState<Severity | ''>('')
-  const [query, search] = useState('')
-  const [limit, more] = useState(40)
-  const { flows } = audit
-  const results = useMemo(
-    () =>
-      flows
-        .flatMap((f) => f.findings.map((issue) => ({ issue, flow: f })))
-        .sort((a, b) => priorities.indexOf(a.issue.severity) - priorities.indexOf(b.issue.severity)),
-    [flows],
-  )
-  const filtered = useMemo(
-    () =>
-      results.filter(
-        ({ issue, flow: f }) =>
-          (!axis || issue.category === axis) &&
-          (!severity || issue.severity === severity) &&
-          (!flow || f.id === flow) &&
-          (!query ||
-            [issue.path, issue.title, f.name, issue.rule]
-              .join(' ')
-              .toLowerCase()
-              .includes(query.trim().toLowerCase())),
-      ),
-    [query, axis, severity, flow, results],
-  )
-  function clear() {
-    setAxis('')
-    setSeverity('')
-    search('')
-    selectFlow('')
-    more(40)
-  }
-  function open(id: string, next: Tab) {
-    clear()
-    selectFlow(id)
-    selectTab(next)
-  }
-  const tabs = [
-    ['findings', 'Constats', ListChecks, results.length],
-    ['flows', 'Flux', Workflow, flows.length],
-    ['docs', 'Documentation', BookOpen, null],
+  const { flows, apps = [] } = audit
+  const [scope, setScope] = useState<Scope>(apps.length ? 'apps' : 'flows')
+  const [appId, selectApp] = useState(apps[0]?.id)
+  const [source, selectSource] = useState(0)
+  const current = apps.find((a) => a.id === appId) ?? apps[0]
+  const sources = apps.reduce((n, a) => n + a.sources.length, 0)
+  const sections = [
+    { key: 'apps', title: 'Applications', sub: 'Power Apps', count: apps.length, Icon: PanelsTopLeft },
+    { key: 'flows', title: 'Flux', sub: 'Power Automate', count: flows.length, Icon: Workflow },
+    { key: 'data', title: 'Données', sub: 'Sources et relations', count: sources, Icon: Database },
   ] as const
-  const filtering = Boolean(axis || severity || query || flow)
+  function goToApp(id: string) {
+    selectApp(id)
+    selectSource(0)
+  }
   return (
     <main className="report wrap">
       <div className="topline">
@@ -260,7 +239,18 @@ export default function Report({ audit, demo, reset, rules }: Props) {
         <div>
           <h1>{audit.name}</h1>
           <p>
-            {flows.length} flux analysé{flows.length > 1 ? 's' : ''} · {actions(flows)}
+            {!!apps.length && (
+              <>
+                {apps.length} application{apps.length > 1 ? 's' : ''} canevas · {sources} source
+                {sources > 1 ? 's' : ''}
+                {flows.length > 0 ? ' · ' : ''}
+              </>
+            )}
+            {flows.length > 0 && (
+              <>
+                {flows.length} flux analysé{flows.length > 1 ? 's' : ''} · {actions(flows)}
+              </>
+            )}
           </p>
         </div>
         <ExportMenu audit={audit} />
@@ -271,11 +261,145 @@ export default function Report({ audit, demo, reset, rules }: Props) {
           {w}
         </p>
       ))}
+      <div className="scope-nav" role="group" aria-label="Rubriques du rapport">
+        {sections
+          .filter((s) => (s.key === 'data' ? apps.length : s.count))
+          .map(({ key, title, sub, count, Icon }) => (
+            <button
+              key={key}
+              className={'scope ' + key}
+              aria-pressed={scope === key}
+              onClick={() => setScope(key)}
+            >
+              <span className="scope-icon">
+                <Icon />
+              </span>
+              <span>
+                {title}
+                <small>{sub}</small>
+              </span>
+              <b>{count}</b>
+            </button>
+          ))}
+      </div>
+      {scope === 'data' ? (
+        <section className="card workspace data-workspace" aria-label="Analyse des données">
+          <DataReport
+            key={current.id}
+            app={current}
+            apps={apps}
+            change={goToApp}
+            source={source}
+            choose={selectSource}
+          />
+        </section>
+      ) : (
+        <AuditWorkspace
+          key={scope}
+          apps={apps}
+          flows={flows}
+          scope={scope}
+          initialApp={current}
+          rules={() => rules(scope)}
+          selectApp={goToApp}
+          openData={(n) => {
+            selectSource(n)
+            setScope('data')
+          }}
+        />
+      )}
+      <div className="end-note">
+        <CheckCircle2 size={16} />
+        Analyse statique locale. Confirmez les résultats par une revue et des tests d’exécution.
+      </div>
+    </main>
+  )
+}
+interface WorkspaceProps {
+  scope: 'apps' | 'flows'
+  apps: CanvasApp[]
+  initialApp?: CanvasApp
+  flows: Flow[]
+  rules: () => void
+  selectApp: (id: string) => void
+  openData: (source: number) => void
+}
+function AuditWorkspace({ scope, apps, flows, initialApp, rules, selectApp, openData }: WorkspaceProps) {
+  const isApp = scope === 'apps'
+  const items = isApp ? apps : flows
+  const [tab, selectTab] = useState<Tab>('findings')
+  const [selected, setSelectedId] = useState('')
+  const [axis, setAxis] = useState<Category | ''>('')
+  const [severity, setSeverity] = useState<Severity | ''>('')
+  const [query, search] = useState('')
+  const [limit, more] = useState(40)
+  const application = apps.find((a) => a.id === selected) ?? initialApp
+  const selection = items.find((item) => item.id === selected)
+  function selectItem(id: string) {
+    if (isApp && id) selectApp(id)
+    setSelectedId(id)
+    more(40)
+  }
+  const results = useMemo(
+    () =>
+      items
+        .flatMap((f) => f.findings.map((issue) => ({ issue, item: f })))
+        .sort((a, b) => priorities.indexOf(a.issue.severity) - priorities.indexOf(b.issue.severity)),
+    [items],
+  )
+  const filtered = useMemo(
+    () =>
+      results.filter(
+        ({ issue, item: f }) =>
+          (!axis || issue.category === axis) &&
+          (!severity || issue.severity === severity) &&
+          (!selected || f.id === selected) &&
+          (!query ||
+            [issue.path, issue.title, f.name, issue.rule]
+              .join(' ')
+              .toLowerCase()
+              .includes(query.trim().toLowerCase())),
+      ),
+    [query, axis, severity, selected, results],
+  )
+  function clear() {
+    setAxis('')
+    setSeverity('')
+    search('')
+    setSelectedId('')
+    more(40)
+  }
+  function open(id: string, next: Tab) {
+    clear()
+    selectItem(id)
+    selectTab(next)
+  }
+  const tabs = [
+    ['findings', 'Constats', ListChecks, selection?.findings.length ?? results.length],
+    ...(isApp
+      ? [['screens', 'Écrans et contrôles', PanelsTopLeft, null] as const]
+      : [
+          ['list', 'Liste des flux', Workflow, flows.length] as const,
+          ['docs', 'Documentation', BookOpen, null] as const,
+        ]),
+  ] as const
+  const filtering = Boolean(axis || severity || query || selected)
+  return (
+    <div className={'audit-workspace ' + scope}>
       <Summary
-        flows={flows}
+        items={selection ? [selection] : items}
         rules={rules}
+        label={
+          isApp
+            ? selection
+              ? 'Score de l’application'
+              : 'Score Power Apps'
+            : selection
+              ? 'Score du flux'
+              : 'Score des flux'
+        }
         filter={(key) => {
-          open('', 'findings')
+          open(selected, 'findings')
           setAxis(key)
         }}
       />
@@ -289,13 +413,22 @@ export default function Report({ audit, demo, reset, rules }: Props) {
             </button>
           ))}
         </div>
-        {tab === 'flows' ? (
+        {tab === 'screens' && application ? (
+          <CanvasReport
+            key={application.id}
+            apps={apps}
+            app={application}
+            change={(id) => open(id, 'screens')}
+            choose={openData}
+            findings={() => open(application.id, 'findings')}
+          />
+        ) : tab === 'list' ? (
           <FlowList flows={flows} open={open} />
         ) : tab === 'docs' ? (
           <Documentation
-            flow={flows.find((f) => f.id === flow) ?? flows[0]}
+            flow={flows.find((f) => f.id === selected) ?? flows[0]}
             flows={flows}
-            change={selectFlow}
+            change={selectItem}
           />
         ) : (
           <>
@@ -305,7 +438,7 @@ export default function Report({ audit, demo, reset, rules }: Props) {
                 <input
                   aria-label="Rechercher un constat"
                   type="search"
-                  placeholder="Rechercher une action, une règle…"
+                  placeholder="Rechercher un constat, une règle…"
                   value={query}
                   onChange={(e) => {
                     search(e.target.value)
@@ -314,15 +447,14 @@ export default function Report({ audit, demo, reset, rules }: Props) {
                 />
               </label>
               <select
-                aria-label="Flux"
-                value={flow}
+                aria-label={isApp ? 'Application' : 'Flux'}
+                value={selected}
                 onChange={(e) => {
-                  selectFlow(e.target.value)
-                  more(40)
+                  selectItem(e.target.value)
                 }}
               >
-                <option value="">Tous les flux</option>
-                {flows.map((f) => (
+                <option value="">{isApp ? 'Toutes les applications' : 'Tous les flux'}</option>
+                {items.map((f) => (
                   <option key={f.id} value={f.id}>
                     {f.name}
                   </option>
@@ -384,7 +516,7 @@ export default function Report({ audit, demo, reset, rules }: Props) {
               </div>
             ) : (
               <div className="issues">
-                {filtered.slice(0, limit).map(({ flow: f, issue }, i) => {
+                {filtered.slice(0, limit).map(({ item: f, issue }, i) => {
                   const { icon: Icon, label } = levels[issue.severity]
                   return (
                     <details className="issue" key={f.id + issue.rule + issue.path + i}>
@@ -415,8 +547,8 @@ export default function Report({ audit, demo, reset, rules }: Props) {
                             <p>{issue.recommendation}</p>
                           </div>
                         </div>
-                        <button className="link" onClick={() => open(f.id, 'docs')}>
-                          Voir le diagramme du flux <ArrowUpRight />
+                        <button className="link" onClick={() => open(f.id, isApp ? 'screens' : 'docs')}>
+                          {isApp ? 'Voir l’application' : 'Voir le diagramme du flux'} <ArrowUpRight />
                         </button>
                       </div>
                     </details>
@@ -432,13 +564,10 @@ export default function Report({ audit, demo, reset, rules }: Props) {
           </>
         )}
       </section>
-      <div className="end-note">
-        <CheckCircle2 size={16} />
-        Analyse statique locale. Confirmez les résultats par une revue et des tests d’exécution.
-      </div>
-    </main>
+    </div>
   )
 }
+
 function actions(flows: Flow[]) {
   const n = flows.reduce((sum, f) => sum + f.steps.filter((s) => !s.trigger).length, 0)
   return n + ' action' + (n > 1 ? 's' : '')

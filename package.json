@@ -1,6 +1,6 @@
 {
-  "name": "power-flow-auditor",
-  "version": "1.0.0",
+  "name": "power-platform-auditor",
+  "version": "1.1.0",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -23,7 +23,8 @@
     "lucide-react": "^1.96.0",
     "mermaid": "^13.0.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
@@ -36,6 +37,6 @@
     "vite": "^8.4.6",
     "vitest": "^5.1.2"
   },
-  "description": "Audit local des flux Power Automate · React, TypeScript et Mermaid",
+  "description": "Power Platform Auditor · Audit local de Power Apps, Power Automate et des sources de données",
   "repository": "https://github.com/charles-godaert/power-flow-auditor.git"
 }

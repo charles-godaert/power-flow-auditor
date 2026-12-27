@@ -2,8 +2,12 @@ import { CodeXml, Gauge, ShieldCheck, Activity, CircleAlert, TriangleAlert, Info
 import type { Category, Severity } from './core/model'
 
 export const categories = {
-  quality: { label: 'Qualité', icon: CodeXml, summary: 'Nommage des actions et structure du flux' },
-  performance: { label: 'Performance', icon: Gauge, summary: 'Boucles et requêtes redondantes' },
+  quality: { label: 'Qualité', icon: CodeXml, summary: 'Noms des contrôles et structure des flux' },
+  performance: {
+    label: 'Performance',
+    icon: Gauge,
+    summary: 'Boucles, requêtes et chargement des données',
+  },
   security: { label: 'Sécurité', icon: ShieldCheck, summary: 'Secrets et données sensibles en dur' },
   reliability: { label: 'Fiabilité', icon: Activity, summary: 'Gestion des erreurs et des échecs' },
 } as const

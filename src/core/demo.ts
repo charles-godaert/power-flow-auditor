@@ -23,7 +23,7 @@ function connector(api: string, operationId: string, parameters: object) {
 const dataverse = 'commondataserviceforapps'
 
 /** Pass through the same ZIP importer and rules as a user-supplied solution. */
-export function demoZip(): Uint8Array {
+export function demoZip(mixed = false): Uint8Array {
   const sync = workflow(
     'Synchroniser les commandes',
     {
@@ -169,5 +169,120 @@ export function demoZip(): Uint8Array {
     'Workflows/Synchroniser.json': sync,
     'Workflows/Remises.json': pricing,
     'Workflows/Expedition.json': shipping,
+    ...(mixed && { 'CanvasApps/Demandes.msapp': demoApp() }),
+  })
+}
+
+// Les mêmes sources YAML et métadonnées imbriquées que dans un export canevas.
+export function demoApp() {
+  const sources = [
+    {
+      Name: 'Demandes',
+      Type: 'ConnectedDataSourceInfo',
+      ApiId: 'shared_sharepointonline',
+      TableName: 'requests',
+      DataEntityMetadataJson: {
+        requests: JSON.stringify({
+          schema: {
+            items: {
+              required: ['Title'],
+              properties: {
+                ID: { type: 'integer', 'x-ms-keyType': 'primary' },
+                Title: { title: 'Objet', type: 'string' },
+                Service: { type: 'string', FromBaseType: false },
+                DateDemande: {
+                  title: 'Date de demande',
+                  FromBaseType: false,
+                  type: 'string',
+                  format: 'date-time',
+                },
+                Traitee: { title: 'Traitée', FromBaseType: false, type: 'boolean' },
+              },
+            },
+          },
+        }),
+      },
+    },
+    {
+      Name: 'Clients',
+      LogicalName: 'account',
+      Type: 'NativeCDSDataSourceInfo',
+      TableDefinition: JSON.stringify({
+        EntityMetadata: JSON.stringify({
+          PrimaryIdAttribute: 'accountid',
+          Attributes: [
+            { LogicalName: 'accountid', IsCustomAttribute: false, AttributeType: 'Uniqueidentifier' },
+            { LogicalName: 'name', IsCustomAttribute: false, AttributeType: 'String' },
+            { LogicalName: 'pfa_referent', IsCustomAttribute: true, AttributeType: 'Lookup' },
+            { LogicalName: 'pfa_reference', IsCustomAttribute: true, AttributeType: 'String' },
+            { LogicalName: 'pfa_service', IsCustomAttribute: true, AttributeType: 'String' },
+          ],
+          ManyToOneRelationships: [
+            { ReferencingAttribute: 'pfa_referent', ReferencedEntity: 'contact' },
+          ],
+        }),
+      }),
+      NativeCDSDataSourceInfoNameMapping: {
+        accountid: 'ID client',
+        name: 'Nom',
+        pfa_referent: 'Contact principal',
+        pfa_reference: 'Référence client',
+        pfa_service: 'Service',
+      },
+    },
+    {
+      Name: 'Contacts',
+      LogicalName: 'contact',
+      Type: 'NativeCDSDataSourceInfo',
+      Columns: [
+        { Name: 'pfa_equipe', IsCustomAttribute: true, DisplayName: 'Équipe', Type: 'String' },
+        { Name: 'pfa_disponible', IsCustomAttribute: true, DisplayName: 'Disponible', Type: 'Boolean' },
+        { Name: 'contactid', DisplayName: 'ID contact', Type: 'Uniqueidentifier', IsPrimaryId: true },
+        { Name: 'fullname', IsCustomAttribute: false, DisplayName: 'Nom complet', Type: 'String' },
+        { Name: 'emailaddress1', IsCustomAttribute: false, DisplayName: 'E-mail', Type: 'String' },
+      ],
+    },
+  ]
+  return zipSync({
+    'Properties.json': strToU8(JSON.stringify({ Name: 'Suivi des demandes' })),
+    'References/DataSources.json': strToU8(JSON.stringify({ DataSources: sources })),
+    'Src/App.pa.yaml': strToU8(`App:
+  Properties:
+    OnStart: =ClearCollect(colClients, Clients)
+`),
+    'Src/Demandes.pa.yaml': strToU8(`Screens:
+  Accueil:
+    Children:
+      - ListeDemandes:
+          Control: Gallery@2.15.0
+          Properties:
+            Items: =Filter(Demandes, Traitee = false)
+          Children:
+            - ObjetDemande:
+                Control: Label
+                Properties:
+                  Text: =ThisItem.Title
+            - Button1:
+                Control: Button
+                Properties:
+                  OnSelect: |-
+                    =Patch(Demandes, ThisItem, { Traitee: true });
+                    Navigate(FicheClient)
+  FicheClient:
+    Children:
+      - ListeClients:
+          Control: Gallery
+          Properties:
+            Items: =Clients
+          Children:
+            - ContactPrincipal:
+                Control: Label
+                Properties:
+                  Text: =LookUp(Contacts, contactid = ThisItem.pfa_referent, fullname)
+      - Retour:
+          Control: Button
+          Properties:
+            OnSelect: =Navigate(Accueil)
+`),
   })
 }
