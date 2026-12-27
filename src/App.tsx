@@ -1,0 +1,294 @@
+import { useState, useRef, useEffect } from 'react'
+import {
+  ArrowUpRight,
+  ArrowRight,
+  BookOpen,
+  CircleHelp,
+  FileUp,
+  FolderOpen,
+  LockKeyhole,
+  Moon,
+  Sun,
+  Play,
+  ShieldCheck,
+  X,
+  AlertCircle,
+  LoaderCircle,
+  ChevronRight,
+} from 'lucide-react'
+import { axes, categories, repo } from './catalog'
+import { rules } from './core/engine'
+import type { Audit } from './core/model'
+import { Help, type Panel } from './Help'
+import { FlowPreview } from './FlowPreview'
+import Report from './Report'
+
+function GithubMark() {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" width="19" height="19" aria-hidden="true">
+      <path d="M12 .7a11.6 11.6 0 0 0-3.66 22.61c.58.11.79-.25.79-.56v-2.16c-3.23.7-3.91-1.37-3.91-1.37-.53-1.34-1.29-1.7-1.29-1.7-1.06-.72.08-.71.08-.71 1.16.08 1.78 1.2 1.78 1.2 1.04 1.78 2.71 1.27 3.38.97.1-.75.41-1.26.74-1.55-2.58-.29-5.29-1.29-5.29-5.73 0-1.27.45-2.3 1.2-3.11-.12-.29-.52-1.47.11-3.07 0 0 .98-.31 3.2 1.18a11 11 0 0 1 5.83 0c2.22-1.49 3.19-1.18 3.19-1.18.64 1.6.24 2.78.12 3.07.74.81 1.19 1.84 1.19 3.11 0 4.45-2.71 5.43-5.3 5.72.42.36.79 1.07.79 2.15v3.18c0 .31.21.67.8.56A11.6 11.6 0 0 0 12 .7Z" />
+    </svg>
+  )
+}
+
+function preference() {
+  try {
+    return localStorage.getItem('pfa-theme') === 'dark'
+  } catch {
+    return false
+  }
+}
+export default function App() {
+  const [dark, toggle] = useState(preference)
+  const [panel, show] = useState<Panel | null>(null)
+  const [data, setData] = useState<{ audit: Audit; demo: boolean } | null>(null)
+  const [message, setMessage] = useState('')
+  const [dragging, setDragging] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
+  const active = useRef<Worker | null>(null)
+  const timer = useRef<number>(0)
+  const drop = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+    try {
+      localStorage.setItem('pfa-theme', dark ? 'dark' : 'light')
+    } catch {
+      /* private browsing */
+    }
+  }, [dark])
+  useEffect(
+    () => () => {
+      active.current?.terminate()
+      window.clearTimeout(timer.current)
+    },
+    [],
+  )
+  function stop() {
+    window.clearTimeout(timer.current)
+    active.current?.terminate()
+    active.current = null
+    setBusy(false)
+  }
+  function reset() {
+    stop()
+    setData(null)
+    setMessage('')
+    setDragging(false)
+    window.scrollTo(0, 0)
+  }
+  function start(file: File | null) {
+    if (busy) return
+    setMessage('')
+    setDragging(false)
+    setBusy(true)
+    function fail(error: string) {
+      stop()
+      setMessage(error)
+    }
+    try {
+      const worker = new Worker(new URL('./audit.worker.ts', import.meta.url), { type: 'module' })
+      active.current = worker
+      worker.onerror = () =>
+        fail('L’analyse n’a pas pu démarrer. Rechargez la page dans un navigateur récent.')
+      worker.onmessage = ({ data }: { data: { result: Audit; error?: string } }) => {
+        if (active.current !== worker) return
+        if (data.error) return fail(data.error)
+        stop()
+        setData({ audit: data.result, demo: !file })
+        window.scrollTo(0, 0)
+      }
+      timer.current = window.setTimeout(
+        () => fail('Analyse interrompue après 30 secondes. Essayez une solution plus petite.'),
+        30000,
+      )
+      worker.postMessage(file)
+    } catch {
+      fail('Votre navigateur ne permet pas de lancer l’analyse locale.')
+    }
+  }
+  function select(files: FileList | null) {
+    setDragging(false)
+    if (!files?.length) return
+    if (files.length > 1) return setMessage('Sélectionnez un seul fichier à la fois.')
+    start(files[0])
+  }
+  const theme = dark ? 'Activer le thème clair' : 'Activer le thème sombre'
+  return (
+    <div className="shell" onDragOver={(e) => e.preventDefault()} onDrop={(e) => e.preventDefault()}>
+      <header className="header">
+        <div className="header-inner">
+          <button className="brand" onClick={reset} title="Accueil">
+            <img src="./flow.svg" alt="" />
+            Power Flow Auditor
+          </button>
+          <nav aria-label="Ressources">
+            <button className="nav-item" onClick={() => show('guide')} aria-label="Guide d’utilisation">
+              <BookOpen />
+              <span>Guide</span>
+            </button>
+            <a
+              className="nav-item"
+              href={repo}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="GitHub (nouvel onglet)"
+            >
+              <GithubMark />
+              <span>GitHub</span>
+              <ArrowUpRight className="out" />
+            </a>
+            <i />
+            <button
+              className="icon-btn theme"
+              title={theme}
+              aria-label={theme}
+              onClick={() => toggle(!dark)}
+            >
+              {dark ? <Sun /> : <Moon />}
+            </button>
+          </nav>
+        </div>
+      </header>
+      {data ? (
+        <Report audit={data.audit} demo={data.demo} reset={reset} rules={() => show('rules')} />
+      ) : (
+        <main className="home wrap">
+          <section className="hero">
+            <div className="intro">
+              <button className="privacy" onClick={() => show('privacy')}>
+                <ShieldCheck size={16} />
+                Analyse 100 % locale
+              </button>
+              <h1>
+                Auditez vos flux
+                <br />
+                <span>Power Automate</span>
+              </h1>
+              <p>
+                Identifiez les risques, optimisez les performances et documentez vos flux avant leur mise
+                en production.
+              </p>
+            </div>
+            <FlowPreview />
+          </section>
+          <section className="upload-surface" aria-label="Import de la solution">
+            <div
+              ref={drop}
+              className={'drop-zone' + (dragging ? ' active' : '')}
+              onDragOver={(e) => {
+                e.preventDefault()
+                if (!busy) setDragging(true)
+              }}
+              onDragLeave={(e) => {
+                if (!drop.current?.contains(e.relatedTarget as Node | null)) setDragging(false)
+              }}
+              onDrop={(e) => {
+                e.preventDefault()
+                select(e.dataTransfer.files)
+              }}
+              onClick={(e) => {
+                if (!busy && !(e.target as HTMLElement).closest('button,input')) input.current?.click()
+              }}
+            >
+              <input
+                type="file"
+                ref={input}
+                hidden
+                accept=".zip,.json"
+                aria-label="Fichier à auditer"
+                onChange={(e) => {
+                  select(e.target.files)
+                  e.target.value = ''
+                }}
+              />
+              {busy ? (
+                <div className="working" role="status">
+                  <LoaderCircle className="spin" />
+                  <h2>Analyse des flux en cours…</h2>
+                  <button className="button secondary" onClick={stop}>
+                    Annuler
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="upload-icon">
+                    <FileUp />
+                  </div>
+                  <h2>
+                    {dragging
+                      ? 'Relâchez le fichier pour lancer l’audit'
+                      : 'Glissez-déposez votre solution ici'}
+                  </h2>
+                  <p className="formats">
+                    Solution .zip jusqu’à 50 Mio <span>·</span> Flux .json jusqu’à 8 Mio
+                  </p>
+                  <div className="buttons">
+                    <button className="button primary" onClick={() => input.current?.click()}>
+                      <FolderOpen />
+                      Parcourir les fichiers
+                    </button>
+                    <button className="button secondary" onClick={() => start(null)}>
+                      <Play className="play" />
+                      Essayer la démo
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+            {message && (
+              <div className="error" role="alert">
+                <AlertCircle />
+                {message}
+                <button className="icon-btn" onClick={() => setMessage('')} aria-label="Fermer">
+                  <X />
+                </button>
+              </div>
+            )}
+          </section>
+          <section className="features">
+            <div className="section-title">
+              <h2>Axes d’analyse</h2>
+              <button className="link" onClick={() => show('rules')}>
+                Voir les {Object.keys(rules).length} règles <ArrowRight />
+              </button>
+            </div>
+            <div className="axes">
+              {axes.map((key) => {
+                const { icon: Icon, label, summary } = categories[key]
+                return (
+                  <button key={key} className={'axis ' + key} onClick={() => show(key)}>
+                    <div className="axis-top">
+                      <span className="axis-icon">
+                        <Icon />
+                      </span>
+                      <strong>{label}</strong>
+                      <ChevronRight />
+                    </div>
+                    <p>{summary}</p>
+                  </button>
+                )
+              })}
+            </div>
+          </section>
+        </main>
+      )}
+      <footer className="wrap">
+        <button onClick={() => show('privacy')}>
+          <LockKeyhole />
+          Vos fichiers restent sur votre appareil
+        </button>
+        <div>
+          <button onClick={() => show('guide')}>
+            <CircleHelp />
+            Aide
+          </button>
+          <a href={repo + '/blob/main/LICENSE'} target="_blank" rel="noopener noreferrer">
+            Licence MIT
+          </a>
+        </div>
+      </footer>
+      {panel && <Help panel={panel} close={() => show(null)} />}
+    </div>
+  )
+}

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; connect-src 'self'; img-src 'self' blob: data:; font-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; form-action 'none'; base-uri 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="theme-color" content="#1465eb" />
+    <meta
+      name="description"
+      content="Analysez vos flux Power Automate en local. Score sur 100, détection des risques, recommandations et documentation Mermaid, directement dans le navigateur."
+    />
+    <link rel="icon" type="image/svg+xml" href="./flow.svg" />
+    <title>Power Flow Auditor · Audit local de flux Power Automate</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript>Activez JavaScript pour analyser vos flux localement.</noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
