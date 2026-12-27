@@ -1,5 +1,7 @@
 # Power Flow Auditor
 
+[Read in English](README.en.md) · [Journal des versions](CHANGELOG.md) · [Contribuer](CONTRIBUTING.md)
+
 [**Ouvrir l’application**](https://charles-godaert.github.io/power-flow-auditor/) · [Licence MIT](LICENSE) · [Tests et déploiement](https://github.com/charles-godaert/power-flow-auditor/actions/workflows/pages.yml)
 
 Analysez vos flux cloud Power Automate avant la mise en production. Une solution ZIP ou une définition JSON suffit pour obtenir un score sur 100, localiser les actions à revoir et générer une documentation technique.
@@ -77,7 +79,7 @@ L’application est écrite en React et TypeScript avec Vite, fflate et Mermaid.
 | [Documentation](src/core/documentation.ts) | Graphe Mermaid et rapport Markdown                         |
 | [Cache](scripts/offline.mjs)               | Génération du service worker versionné                     |
 
-Pour proposer une règle, ajoutez un cas qui doit la déclencher et un contre-exemple dans [les tests](tests). Utilisez des données fictives. Ne joignez jamais un export métier à une issue publique.
+Le [guide de contribution](CONTRIBUTING.md) explique comment signaler un problème, proposer une règle et tester une modification. Utilisez des données fictives. Ne joignez jamais un export métier à une issue publique.
 
 ## Références et licence
 
