@@ -12,7 +12,9 @@ import {
   type Fields,
 } from './labels'
 export { safeLabel } from './labels'
-import type { Finding, Flow, Severity, Step } from './model'
+import type { Finding, Flow, Optimization, Severity, Step } from './model'
+import { flowOptimizations } from './flowOptimizations'
+import { parallelReads } from './parallel'
 
 export type Rule = Pick<Finding, 'category' | 'severity' | 'title' | 'recommendation'>
 
@@ -319,6 +321,8 @@ export function analyzeFlow(
   const loops = new Map<string, string>()
   const columnReads = new Map<Step, ColumnRead[]>()
   const referencedActions = new Map<string, Set<string>>()
+  const rawActions = new Map<string, Fields>()
+  const optimizations: Optimization[] = []
   const missingActions: { stepId: string; name: string }[] = []
   const findings: Finding[] = []
   const scores = { quality: 100, performance: 100, security: 100, reliability: 100 }
@@ -351,8 +355,10 @@ export function analyzeFlow(
           handled.add(target)
       }
     }
+    if (!trigger) optimizations.push(...parallelReads(group, ids))
     for (const [key, stepId] of ids) {
       const action = fields(group[key])
+      rawActions.set(stepId, action)
       const type = str(action.type)
       const { parentId, branch } = context
       const step: Step = {
@@ -396,11 +402,13 @@ export function analyzeFlow(
           step.after.push({ id: source, statuses: [...new Set<string>(statuses)] })
         }
       }
-      if (broken)
+      if (broken) {
+        step.invalidAfter = true
         note(
           'REL-02',
           'Une dépendance vise une étape absente de la branche, l’action elle-même ou un statut inconnu.',
         )
+      }
       if (!trigger && isGeneric(key, type, step.operation || ''))
         note(
           'QUA-01',
@@ -521,6 +529,7 @@ export function analyzeFlow(
   }
   const score = Object.values(scores).reduce((sum, value) => sum + value, 0) / 4
   resolveReads(steps, columnReads, loops)
+  optimizations.push(...flowOptimizations(steps, rawActions))
   if (revisions) {
     try {
       revisions[id] = [{ name: 'Définition', stamp: revision([definition, ...parameters]) }]
@@ -548,5 +557,5 @@ export function analyzeFlow(
       return null
     }
   }
-  return { id, name, steps, findings, scores, score }
+  return { id, name, steps, findings, scores, score, ...(optimizations.length && { optimizations }) }
 }

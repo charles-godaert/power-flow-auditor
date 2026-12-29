@@ -42,6 +42,21 @@ The demo builds a sample ZIP in memory with a canvas app, three sources, one loc
 
 ![Sample audit report for the three demo flows](docs/rapport.png)
 
+### Optimize a flow
+
+Under **Flux → Constats**, expand the optimization suggestions when available. They follow the flow, search and performance filters. Selecting a severity hides them. Click a step to locate it in the documentation. Word, Markdown and JSON exports include suggestions. They do not affect scores.
+
+- **Parallel reads**. Consecutive SharePoint or Dataverse reads must target distinct sources without detected data dependencies. Each must have an explicit limit or pagination threshold of at least 500 rows. This is a heuristic. Measure actual durations and check error handling before changing the flow.
+- **Columns**. Review unrestricted reads with only one to three fields explicitly used, or projections where at least three columns and at least half the requested fields have no detected direct use.
+- **Rows**. Consider moving a simple filter to the source if the read has a single consumer. Compare the results, including null values and pagination.
+- **Loops and writes**. Consider Select for simple array projections. For consecutive compatible writes to the same target, check support for bulk operations and partial failures.
+
+## Generate Word documentation
+
+Select **Exporter → Documentation Word**. The editable French `.docx` covers the current version regardless of filters. The linked contents lead to the relevant chapters on architecture, controls and screens, flows, data dictionary, configuration and recommendations. The deployment chapter includes the current manual checks and a table to complete in Word.
+
+Embedded diagrams show up to seven links for the architecture or an app and seven levels of three steps each for a flow. Captions flag partial views. Text inventories remain available beyond 40 diagrams or when the browser cannot render images. Numbers identify steps. Prerequisites describe execution order and conditions.
+
 ## Audit a Power Apps canvas app
 
 1. Download the `.msapp` file from Power Apps Studio, open a solution ZIP containing apps and flows, or try **Essayer la démo**.
@@ -55,7 +70,7 @@ The demo builds a sample ZIP in memory with a canvas app, three sources, one loc
 
 ### Choose which columns to display
 
-**Données** (Data) shows custom columns by default. Check **Afficher les colonnes préconfigurées** (Show built-in columns) to include fields such as ID, Title and Created By. The filter applies to the preview, local samples and LLM schema export. The Markdown and JSON reports retain all identified columns.
+**Données** (Data) shows custom columns by default. Check **Afficher les colonnes préconfigurées** (Show built-in columns) to include fields such as ID, Title and Created By. The filter applies to the preview, local samples and LLM schema export. The Word, Markdown and JSON reports retain all identified columns.
 
 The auditor uses metadata such as [Dataverse IsCustomAttribute](https://learn.microsoft.com/en-us/dotnet/api/microsoft.xrm.sdk.metadata.attributemetadata?view=dataverse-sdk-latest) and [SharePoint FromBaseType](https://learn.microsoft.com/en-us/previous-versions/office/sharepoint-csom/ee541663%28v%3Doffice.15%29). When unavailable, it estimates origin from technical names. For example, a renamed title field retains the internal name `Title`. Unclassified columns stay hidden until you enable **Origine indéterminée** (Unknown origin). Classification cannot identify who created a column.
 
@@ -120,7 +135,7 @@ In **Choisir les composants du ZIP**, two optional settings reduce identifying i
 
 Masking removes context and cannot guarantee anonymity. Check every TXT before sharing. Filtering the file list preserves selections outside the filter. The direct **Export LLM** action remains unmasked.
 
-![Export menu with the three formats and their uses](docs/exports.png)
+![Available formats in the export menu](docs/exports.png)
 
 1. Under **Exporter**, select **Export LLM** to start the download immediately. If the audit exceeds its limits, you can still export the source under the error message.
 2. Extract the ZIP. Its filename uses the report title and the local download date, for example `solution-LLM-Commandes-clients-2026-12-29.zip`. Each TXT groups one component type. Empty categories are omitted.
@@ -168,7 +183,7 @@ The auditor inspects static definitions. It never runs flows or Power Fx formula
 
 You need a connection for the first visit. The production service worker caches only the site’s assets. Once the cache is ready, you can reopen the app and generate diagrams offline. Updates take effect once you close all tabs running the previous version. Private browsing or storage restrictions may disable the cache.
 
-The browser passes your file to a local Web Worker. It checks limits, reads the definitions and returns a reduced data model to the interface. The Markdown and JSON reports omit raw inputs, expressions and request URLs. **Export LLM** reads the original file and preserves those values by default. Labels, action paths, control names, table names and column names may still be sensitive. **Review each export before sharing it.**
+The browser passes your file to a local Web Worker. It checks limits, reads the definitions and returns a reduced data model to the interface. The Word, Markdown and JSON reports omit raw inputs, expressions and request URLs. **Export LLM** reads the original file and preserves those values by default. Labels, action paths, control names, table names and column names may still be sensitive. **Review each export before sharing it.**
 
 The app does not save the report. Select **Nouvel audit** (New audit) to leave the current report. Only your downloads, cached site assets and theme preference persist. As with any static website, the initial page load sends requests to the hosting provider.
 
@@ -180,7 +195,7 @@ The app does not save the report. Select **Nouvel audit** (New audit) to leave t
 - Up to 25 apps and 50 MiB of `.msapp` files combined. Up to 16 MiB per selected internal file and 64 MiB total decompressed app content. Each app allows up to 1,000 selected files, 5,000 elements, 50,000 properties, 200 sources, 10,000 columns and 15,000 usages.
 - For flows, up to 8 MiB per JSON file and 32 MiB in total after decompression. Each import allows up to 500 definitions and 20,000 steps. Processing stops after 30 seconds.
 - Up to 2,000 steps, 10,000 dependencies and 32 levels of branches per flow. Inputs can be nested up to 80 levels deep.
-- Each diagram shows up to 60 elements and 110 links. The Markdown inventory lists every analyzed step. For flows, solid arrows indicate dependencies. Dotted arrows mark entry into a branch or block.
+- Each Mermaid diagram shows up to 60 elements and 110 links. The Markdown inventory lists every analyzed step. For flows, solid arrows indicate dependencies. Dotted arrows mark entry into a branch or block.
 
 ## Development
 

@@ -22,6 +22,8 @@ export type View = {
   axis?: Category | ''
   severity?: Severity | ''
   query?: string
+  tipLimit?: number
+  tipActions?: Record<string, number>
   limit?: number
   steps?: number
   page?: number

@@ -1,5 +1,17 @@
 # Journal des versions · Changelog
 
+## [v1.5.0](https://github.com/charles-godaert/power-flow-auditor/releases/tag/v1.5.0) — 2026-12-29
+
+### Français
+
+- **Documentation Word** — Générez localement un document avec sommaire cliquable, schémas intégrés, inventaires modifiables, recommandations et suivi du déploiement.
+- **Performances des flux** — Retrouvez les pistes hors score dans Flux → Constats. Elles ciblent les lectures lourdes indépendantes, les colonnes inutilisées, les filtres locaux, les projections en boucle et les écritures groupées.
+
+### English
+
+- **Word documentation** — Generate an offline document with linked contents, embedded diagrams, editable inventories, recommendations and deployment checks.
+- **Flow performance** — Expand suggestions under Flux → Constats for independent heavy reads, unused columns, local filters, array projections and bulk writes. Scores are unchanged.
+
 ## [v1.4.0](https://github.com/charles-godaert/power-flow-auditor/releases/tag/v1.4.0) — 2026-12-29
 
 ### Français
