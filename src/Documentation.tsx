@@ -1,10 +1,13 @@
+import { useView } from './navigation'
 import { useEffect, useRef, useState } from 'react'
-import { Download, ZoomIn, ZoomOut, LoaderCircle, FileCode, Waypoints } from 'lucide-react'
+import { Download, ZoomIn, ZoomOut, LoaderCircle, FileCode, Network, Waypoints } from 'lucide-react'
 import { diagram } from './core/documentation'
 import type { Flow } from './core/model'
 import { download } from './catalog'
 
 interface Props {
+  impact: (id: string) => void
+  stepId?: string
   flow: Flow
   flows: Flow[]
   change: (id: string) => void
@@ -115,9 +118,17 @@ export function DiagramView({
   )
 }
 
-export default function Documentation({ flow, flows, change }: Props) {
-  const [limit, more] = useState(50)
+export default function Documentation({ flow, flows, change, stepId, impact }: Props) {
+  const { view, edit, go } = useView()
+  const limit = Math.max(view.steps ?? 50, flow.steps.findIndex((s) => s.id === stepId) + 1)
   const byId = new Map(flow.steps.map((s) => [s.id, s.name]))
+  function stepLink(id: string) {
+    return (
+      <button className="step-link" onClick={() => go({ scope: 'flows', id: flow.id, stepId: id })}>
+        {byId.get(id)?.replaceAll('_', ' ')}
+      </button>
+    )
+  }
   return (
     <div className="documentation">
       <div className="doc-select">
@@ -127,7 +138,6 @@ export default function Documentation({ flow, flows, change }: Props) {
           value={flow.id}
           onChange={(e) => {
             change(e.target.value)
-            more(50)
           }}
         >
           {flows.map((f) => (
@@ -137,6 +147,10 @@ export default function Documentation({ flow, flows, change }: Props) {
           ))}
         </select>
         <span>{flow.score}/100</span>
+        <button className="link" onClick={() => impact(flow.id)}>
+          <Network />
+          Voir l’impact
+        </button>
       </div>
       <div className="doc-grid">
         <div>
@@ -147,7 +161,7 @@ export default function Documentation({ flow, flows, change }: Props) {
           <h3>Inventaire · {flow.steps.length} étapes</h3>
           <ol className="inventory">
             {flow.steps.slice(0, limit).map((s, i) => (
-              <li key={s.id}>
+              <li key={s.id} className={stepId === s.id ? 'highlight' : undefined}>
                 <span>{i + 1}</span>
                 <div>
                   <strong>{s.name.replaceAll('_', ' ')}</strong>
@@ -158,12 +172,12 @@ export default function Documentation({ flow, flows, change }: Props) {
                   </p>
                   {s.parentId && (
                     <p>
-                      Bloc · {byId.get(s.parentId)} {s.branch && ' · ' + s.branch}
+                      Bloc · {stepLink(s.parentId)} {s.branch && ' · ' + s.branch}
                     </p>
                   )}
                   {s.after.map((item) => (
                     <p key={item.id}>
-                      Après {byId.get(item.id)} ({item.statuses.join(', ')})
+                      Après {stepLink(item.id)} ({item.statuses.join(', ')})
                     </p>
                   ))}
                 </div>
@@ -171,7 +185,7 @@ export default function Documentation({ flow, flows, change }: Props) {
             ))}
           </ol>
           {flow.steps.length > limit && (
-            <button className="link" onClick={() => more(limit + 50)}>
+            <button className="link" onClick={() => edit({ steps: limit + 50 })}>
               Afficher plus d’étapes
             </button>
           )}

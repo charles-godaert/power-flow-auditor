@@ -1,3 +1,5 @@
+import { revision, stepRevisions, type Revisions } from './revisions'
+import { references, resolveReads } from './references'
 import {
   compact,
   email,
@@ -304,18 +306,24 @@ type Context = {
   covered: boolean
 }
 
-export function analyzeFlow(input: unknown, fallbackName: string, id: string): Flow | null {
+export function analyzeFlow(
+  input: unknown,
+  fallbackName: string,
+  id: string,
+  revisions?: Revisions,
+): Flow | null {
   const parsed = unwrap(input, fallbackName)
   if (!parsed) return null
   const { definition, parameters, name } = parsed
   const steps: Step[] = []
+  const columnReads = new Map<Step, { step: string; column: string }[]>()
   const findings: Finding[] = []
   const scores = { quality: 100, performance: 100, security: 100, reliability: 100 }
   let count = 0,
     edges = 0
-  function report(rule: string, path: string, detail: string) {
+  function report(rule: string, path: string, detail: string, stepId?: string) {
     const metadata = rules[rule]!
-    findings.push({ rule, path, detail, ...metadata })
+    findings.push({ rule, path, detail, ...(stepId && { stepId }), ...metadata })
     const { category, severity } = metadata
     scores[category] = Math.max(0, scores[category] - penalties[severity])
   }
@@ -354,13 +362,15 @@ export function analyzeFlow(input: unknown, fallbackName: string, id: string): F
         ...(trigger && { trigger }),
         after: [],
       }
+      references(step, action, columnReads)
+      if (revisions) revisions[id + '/' + step.id] = stepRevisions(action)
       steps.push(step)
       const ancestors =
         context.path.length > 360
           ? context.path.slice(0, 100) + ' … ' + context.path.slice(-200)
           : context.path
       const path = [ancestors, branch, step.name].filter(Boolean).join(' › ')
-      const note = (rule: string, detail: string) => report(rule, path, detail)
+      const note = (rule: string, detail: string) => report(rule, path, detail, stepId)
       let broken = action.runAfter !== undefined && !isRecord(action.runAfter)
       for (const [target, raw] of Object.entries(fields(action.runAfter))) {
         const source = ids.get(target)
@@ -501,5 +511,22 @@ export function analyzeFlow(input: unknown, fallbackName: string, id: string): F
     throw error
   }
   const score = Object.values(scores).reduce((sum, value) => sum + value, 0) / 4
+  resolveReads(steps, columnReads)
+  if (revisions) {
+    try {
+      revisions[id] = [{ name: 'Définition', stamp: revision([definition, ...parameters]) }]
+      const settings = new Map<string, unknown[]>()
+      for (const group of parameters)
+        for (const [key, value] of Object.entries(group)) {
+          const list = settings.get(key) ?? []
+          list.push(value)
+          settings.set(key, list)
+        }
+      for (const [key, values] of settings)
+        revisions[id].push({ name: 'Paramètre · ' + safeLabel(key), stamp: revision(values) })
+    } catch {
+      return null
+    }
+  }
   return { id, name, steps, findings, scores, score }
 }

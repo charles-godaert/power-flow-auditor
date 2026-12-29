@@ -1,5 +1,29 @@
 # Journal des versions · Changelog
 
+## v1.2.0 · GitHub Pages — 2026-12-29
+
+### Français
+
+- **Dépendances** — Explorez les liens entre applications, flux, sources, connecteurs et paramètres. Sélectionnez une colonne pour retrouver ses usages directs et les composants concernés indirectement.
+- **Comparer** — Filtrez les ajouts, modifications et retraits. La vue Composants détaille les différences avant/après des flux, applications, schémas et variables. La vue Constats regroupe les écarts de score et les constats nouveaux ou disparus.
+- **Recherche et navigation** — Retrouvez un composant avec Ctrl + K ou ⌘ + K. Depuis un constat, ouvrez le contrôle, l’étape ou la source en cause. La barre de navigation reste accessible au défilement. Les flèches du navigateur retrouvent les filtres et les constats dépliés.
+- **Dataverse** — Consultez les tables décrites dans les fichiers XML de la solution même sans application canevas.
+- **Export partiel** — Les CSV et TXT annexes sont exclus. Une application illisible dans le ZIP n’empêche plus l’export des composants lisibles. Une notification précise les omissions, le nombre de TXT et la taille compressée.
+- **Exporter** — Le menu réunit les rapports Markdown, les résultats JSON et l’export LLM. Le ZIP se télécharge directement avec le nom de la solution et la date locale.
+- **Export LLM** — Téléchargez un TXT compact par type de composant. Au-delà de 50 Mo par TXT, la suite se télécharge dans un ZIP supplémentaire. Les formules, paramètres et secrets éventuels restent visibles. Les résultats d’audit sont exclus.
+- **Données** — Recherchez les noms longs avec ou sans espaces, copiez le nom exact et téléchargez le schéma selon les colonnes sélectionnées. Les collections restent dans Applications.
+
+### English
+
+- **Dependencies** — Explore links between apps, flows, data sources, connectors and parameters. Select a column to review direct references and indirectly affected components.
+- **Compare** — Filter additions, edits and removals. The Components view shows before and after details for flows, apps, schemas and variables. The Findings view shows score changes and new or missing findings.
+- **Search and navigation** — Find components with Ctrl + K or ⌘ + K. Jump from a finding to the relevant control, step or data source. Use the sticky navigation bar or browser history to return to your filters and expanded findings.
+- **Dataverse** — Browse tables from the solution XML even when no canvas app is present.
+- **Partial exports** — Exclude additional CSV and TXT files. When an embedded app is unreadable, export the other components and report skipped apps, TXT count and compressed size.
+- **Export menu** — Markdown reports, JSON results and LLM exports share one menu. ZIP downloads start immediately and include the solution name and local date in the filename.
+- **LLM export** — Get one compact TXT per component type. Content beyond 50 MB per TXT is available in additional ZIP downloads. Formulas, parameters and any embedded secrets remain visible. Audit results are excluded.
+- **Data** — Search long names with or without spaces, copy the exact name and download the schema using the selected column filters. Collections stay in Applications.
+
 ## [v1.1.0](https://github.com/charles-godaert/power-flow-auditor/releases/tag/v1.1.0) — 2026-12-27
 
 ### Français

@@ -1,3 +1,4 @@
+import { dataGroups } from './dataverse'
 import { originLabels } from './columns'
 import type { Assessment, Audit, CanvasApp, Category, Finding, Flow, Severity, Step } from './model'
 
@@ -227,14 +228,14 @@ export function markdown(audit: Audit): string {
     )
     for (const [i, flow] of flows.entries()) lines.push(flowSection(flow, i))
   }
-  if (apps.length) {
+  if (apps.length || audit.tables?.length) {
     lines.push(
       '## Données',
       '',
       'Schéma reconstitué selon les informations disponibles, colonnes préconfigurées comprises. Aucune ligne de données incluse.',
       '',
     )
-    for (const app of apps) lines.push(dataSection(app))
+    for (const app of dataGroups(audit)) lines.push(dataSection(app))
   }
   lines.push(
     '---',
@@ -247,8 +248,9 @@ export function markdown(audit: Audit): string {
 
 export function appDiagram(app: CanvasApp) {
   const lines = ['flowchart LR']
-  const pages = app.pages.slice(0, Math.min(maxNodes, Math.max(40, maxNodes - app.sources.length)))
-  const sources = app.sources.slice(0, maxNodes - pages.length)
+  const all = [...app.sources, ...app.collections]
+  const pages = app.pages.slice(0, Math.min(maxNodes, Math.max(40, maxNodes - all.length)))
+  const sources = all.slice(0, maxNodes - pages.length)
   const ids = new Map(pages.map((page, i) => [page.name, 'p' + i]))
   const links = new Set<string>()
   for (const [i, page] of pages.entries()) {
@@ -260,7 +262,7 @@ export function appDiagram(app: CanvasApp) {
     for (const u of source.usages) if (ids.has(u.page)) links.add(`  ${ids.get(u.page)} -.-> s${i}`)
   }
   lines.push(...Array.from(links).slice(0, maxEdges))
-  if (app.pages.length + app.sources.length > maxNodes || links.size > maxEdges)
+  if (app.pages.length + all.length > maxNodes || links.size > maxEdges)
     lines.push('  partial["Aperçu partiel"]')
   return lines.join('\n')
 }
@@ -285,6 +287,17 @@ function appSection(app: CanvasApp) {
       (p) =>
         `- ${p.kind} · **${md(p.name)}** · ${p.controls.map((c) => md(c.name) + ' (' + md(c.type) + ')').join(', ') || 'Aucun contrôle'}`,
     ),
+    ...(app.collections.length
+      ? [
+          '',
+          '#### Collections locales',
+          '',
+          ...app.collections.map(
+            (c) =>
+              `- **${md(c.name)}** · ${c.columns.map((col) => md(col.logicalName) + ' (' + md(col.type) + ')').join(', ') || 'Structure inconnue'}`,
+          ),
+        ]
+      : []),
     '',
     '#### Recommandations',
     '',
@@ -293,7 +306,7 @@ function appSection(app: CanvasApp) {
   return lines.join('\n')
 }
 
-function dataSection(app: CanvasApp) {
+function dataSection(app: Pick<CanvasApp, 'name' | 'sources'>) {
   const lines = [`### Sources de ${md(app.name)}`, '']
   if (!app.sources.length) lines.push('Aucune source identifiable.', '')
   for (const s of app.sources) {

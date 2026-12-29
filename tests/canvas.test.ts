@@ -6,6 +6,7 @@ import { demoApp, demoZip } from '../src/core/demo'
 import { appDiagram, markdown } from '../src/core/documentation'
 import { importSolution } from '../src/core/importer'
 import { previewRows } from '../src/core/preview'
+import { displayName, safeLabel } from '../src/core/labels'
 
 const json = (v: unknown) => strToU8(JSON.stringify(v))
 const app = (files: Record<string, Uint8Array>) => importSolution(zipSync(files), 'Test.msapp').apps![0]
@@ -16,6 +17,24 @@ const demo = importSolution(demoApp(), 'Export.msapp')
 const audited = demo.apps![0]
 
 describe('Applications canevas', () => {
+  it('distingue les noms longs de sources et les libellés à masquer', () => {
+    const name = 'gestionDesDossiersRHParLeServiceDesRessourcesHumaines'.repeat(3)
+    expect(safeLabel(name, 'source')).toBe(name)
+    expect(displayName(name)).toContain('Dossiers RH Par Le Service')
+    for (const value of [
+      'x'.repeat(60),
+      'https://example.invalid/' + name,
+      'token=' + name,
+      'github_pat_' + name,
+    ]) {
+      expect(safeLabel(value, 'source')).toBe('[masqué]')
+    }
+  })
+  it('garde une collection seule dans l’application sans créer de source ni de constat de données', () => {
+    const result = onStart('ClearCollect(colLocale, {Texte: "abc"})').apps![0]
+    expect(result.sources).toEqual([])
+    expect(result.collections[0]).toMatchObject({ name: 'colLocale', findings: [] })
+  })
   it('audite les écrans, groupes et formules avec les mêmes pénalités que les flux', async () => {
     expect(demo.warnings).toEqual([])
     expect(demo.flows).toEqual([])
@@ -46,7 +65,11 @@ describe('Applications canevas', () => {
     expect(clients).toMatchObject({ kind: 'Dataverse', logicalName: 'account' })
     expect(clients.columns[2].target).toBe(contacts.logicalName)
     expect(contacts.columns).toHaveLength(5)
-    const collection = audited.sources[3]
+    expect(audited.sources).toHaveLength(3)
+    const [collection] = audited.collections
+    expect(collection.name).toBe('colClients')
+    expect(collection.findings).toEqual([])
+    expect(markdown(demo).split('## Données')[1]).not.toContain('colClients')
     expect(collection.columns.map((c) => c.name)).toEqual(clients.columns.map((c) => c.name))
     expect(collection.columns.every((c) => c.inferred)).toBe(true)
     expect(markdown(demo)).toContain('Contact principal')
@@ -259,7 +282,8 @@ describe('Origine des colonnes et constats des sources', () => {
     ])
   })
   it('garde le classement des colonnes copiées et isole les constats de structure', () => {
-    const [, clients, , copy] = audited.sources
+    const [, clients] = audited.sources
+    const [copy] = audited.collections
     expect(copy.columns.map((c) => c.origin)).toEqual(clients.columns.map((c) => c.origin))
     const result = canvasWith({ Name: 'Table', Columns: [{ Name: 'Champ' }] })
     expect(result.sources[0].columns[0].origin).toBe('unknown')

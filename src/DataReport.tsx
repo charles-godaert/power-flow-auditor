@@ -1,9 +1,19 @@
-import { useState } from 'react'
-import { ArrowRight, Database, FileUp, Network, Search, X } from 'lucide-react'
-import { originLabels } from './core/columns'
+import { useView } from './navigation'
+import { useState, useRef, useEffect } from 'react'
+import { ArrowRight, Check, Copy, Database, FileUp, List, Network, Search, X } from 'lucide-react'
+import { included, originLabels } from './core/columns'
 import { example, previewRows, type Preview } from './core/preview'
-import type { Column, DataSource } from './core/model'
+import type { Column, DataSource, DataGroup, Usage } from './core/model'
 import { AppPicker, type CanvasProps } from './CanvasReport'
+import { SchemaExport } from './Exports'
+import { displayName } from './core/labels'
+
+function searchKey(value: string) {
+  return value
+    .normalize('NFD')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]/gu, '')
+}
 
 export default function DataReport({
   apps,
@@ -11,23 +21,60 @@ export default function DataReport({
   change,
   source,
   choose,
-}: CanvasProps & { source: number }) {
+  column,
+  impact,
+}: CanvasProps<DataGroup> & {
+  source: number
+  column?: string
+  impact: (index: number, column?: string) => void
+}) {
+  const origin = app.sources[source]?.columns.find((c) => c.logicalName === column)?.origin
   const sources = app.sources
-  const [standard, showStandard] = useState(false)
-  const [unknown, showUnknown] = useState(false)
-  const [checks, showChecks] = useState(false)
+  const { view, visit, edit, go } = useView()
+  const {
+    standard = origin === 'standard',
+    unknown = origin === 'unknown',
+    checks = false,
+    query = '',
+  } = view
+  function showChecks(next: boolean) {
+    if (checks !== next) visit({ ...view, checks: next })
+  }
+  const filter = searchKey(query)
+  const matches = sources
+    .map((s, i) => ({ s, i }))
+    .filter(
+      ({ s }) =>
+        !filter || [s.name, s.logicalName, s.kind].some((n) => n && searchKey(n).includes(filter)),
+    )
+  const list = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const box = list.current
+    const active = box?.querySelector<HTMLElement>('[aria-pressed="true"]')
+    if (!box || !active) return
+    const bounds = box.getBoundingClientRect()
+    const item = active.getBoundingClientRect()
+    if (item.top < bounds.top || item.bottom > bounds.bottom) box.scrollTop += item.top - bounds.top
+  }, [source, checks, filter])
   return (
     <div className="documentation apps">
       <div className="doc-select">
         <AppPicker app={app} apps={apps} change={change} />
         <small>
-          {sources.length} source{sources.length > 1 ? 's' : ''} dans cette application
+          {sources.length} source{sources.length > 1 ? 's' : ''}{' '}
+          {app.id === 'tables' ? 'dans la solution' : 'dans cette application'}
         </small>
+        {sources.length > 0 && !checks && (
+          <SchemaExport
+            key={[standard, unknown].join()}
+            app={app}
+            standard={standard}
+            unknown={unknown}
+          />
+        )}
       </div>
       {!sources.length ? (
-        <p className="empty">
-          Aucune source identifiable dans les métadonnées ou les formules de cette application.
-        </p>
+        <p className="empty">Aucune source de données externe identifiée pour cette application.</p>
       ) : (
         <>
           <div className="data-settings">
@@ -45,7 +92,7 @@ export default function DataReport({
                   <input
                     type="checkbox"
                     checked={standard}
-                    onChange={(e) => showStandard(e.target.checked)}
+                    onChange={(e) => edit({ standard: e.target.checked })}
                   />{' '}
                   Afficher les colonnes préconfigurées
                 </label>
@@ -54,7 +101,7 @@ export default function DataReport({
                     <input
                       type="checkbox"
                       checked={unknown}
-                      onChange={(e) => showUnknown(e.target.checked)}
+                      onChange={(e) => edit({ unknown: e.target.checked })}
                     />{' '}
                     Origine indéterminée
                   </label>
@@ -75,18 +122,12 @@ export default function DataReport({
                     <span className={'badge ' + f.severity}>{f.rule}</span>
                     <div>
                       <strong>
-                        {s.name} · {f.title}
+                        {displayName(s.name)} · {f.title}
                       </strong>
                       <p>
                         {f.detail} {f.recommendation}
                       </p>
-                      <button
-                        className="link"
-                        onClick={() => {
-                          choose(i)
-                          showChecks(false)
-                        }}
-                      >
+                      <button className="link" onClick={() => choose(i)}>
                         Voir la source <ArrowRight />
                       </button>
                     </div>
@@ -96,26 +137,71 @@ export default function DataReport({
             </div>
           ) : (
             <div className="data-layout">
-              <div className="source-list" aria-label="Sources de données">
-                {sources.map((s, i) => (
-                  <button key={i} aria-pressed={i === source} onClick={() => choose(i)}>
-                    <Database size={17} />
-                    <span>
-                      <b>{s.name}</b>
-                      <small>
-                        {s.kind} · {s.columns.filter((c) => included(c, standard, unknown)).length} col.
-                      </small>
-                    </span>
-                  </button>
-                ))}
-              </div>
+              <aside className="source-picker" aria-label="Sources de données">
+                {sources.length > 1 && (
+                  <label className="search">
+                    <Search size={16} />
+                    <input
+                      type="search"
+                      aria-label="Rechercher une source"
+                      placeholder="Rechercher une source"
+                      value={query}
+                      onChange={(e) => edit({ query: e.target.value })}
+                    />
+                  </label>
+                )}
+                <div className="source-list" ref={list}>
+                  {matches.map(({ s, i }) => {
+                    const Icon = s.kind === 'SharePoint' ? List : Database
+                    const count = s.columns.filter((c) => included(c, standard, unknown)).length
+                    return (
+                      <button
+                        key={i}
+                        title={s.name}
+                        aria-pressed={i === source}
+                        onClick={() => {
+                          if (i !== source) choose(i)
+                        }}
+                      >
+                        <Icon size={17} />
+                        <span>
+                          <b>{displayName(s.name)}</b>
+                          <small>
+                            {s.kind} · {count} colonne{count > 1 ? 's' : ''}
+                          </small>
+                        </span>
+                      </button>
+                    )
+                  })}
+                  {!matches.length && (
+                    <p className="no-sources" role="status">
+                      Aucune source trouvée.
+                    </p>
+                  )}
+                </div>
+              </aside>
               <SourceDetail
                 key={source}
+                column={column}
+                impact={(c) => impact(source, c)}
+                locate={(u) => go({ scope: 'apps', id: app.id, location: u })}
+                standalone={app.id === 'tables'}
                 standard={standard}
                 unknown={unknown}
                 source={sources[source]}
                 sources={sources}
-                choose={choose}
+                choose={(index) =>
+                  visit(
+                    {
+                      ...view,
+                      query: '',
+                      columns: undefined,
+                      limit: undefined,
+                      target: { scope: 'data', id: app.id, index },
+                    },
+                    'target',
+                  )
+                }
               />
             </div>
           )}
@@ -124,8 +210,37 @@ export default function DataReport({
     </div>
   )
 }
-function included(c: Column, standard: boolean, unknown: boolean) {
-  return c.origin === 'custom' || (c.origin === 'standard' ? standard : unknown)
+
+function SourceName({ source }: { source: DataSource }) {
+  const [copyState, setCopyState] = useState<'ready' | 'copied' | 'manual'>('ready')
+  const name = displayName(source.name)
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(source.name)
+      setCopyState('copied')
+    } catch {
+      setCopyState('manual')
+    }
+  }
+  return (
+    <>
+      <h3>{name}</h3>
+      {name !== source.name && (
+        <div className="source-original">
+          <code>{source.name}</code>
+          <button
+            className="link"
+            onClick={copy}
+            aria-label={copyState === 'copied' ? 'Nom copié' : 'Copier le nom exact'}
+            title="Copier le nom exact"
+          >
+            {copyState === 'copied' ? <Check /> : <Copy />}
+          </button>
+          {copyState === 'manual' && <small role="status">Sélectionnez le nom pour le copier.</small>}
+        </div>
+      )}
+    </>
+  )
 }
 
 function SourceDetail({
@@ -134,7 +249,15 @@ function SourceDetail({
   source,
   sources,
   choose,
+  column,
+  impact,
+  standalone,
+  locate,
 }: {
+  locate: (usage: Usage) => void
+  column?: string
+  standalone: boolean
+  impact: (column?: string) => void
   source: DataSource
   standard: boolean
   unknown: boolean
@@ -143,20 +266,25 @@ function SourceDetail({
 }) {
   const [preview, setPreview] = useState<Preview | null>(null)
   const [error, setError] = useState('')
-  const [query, search] = useState('')
-  const [limit, more] = useState(40)
-  const [grid, showGrid] = useState(true)
+  const { view, edit, visit } = useView()
+  const { columns: query = column ?? '', limit = 40, grid = !column } = view
+  function showGrid(next: boolean) {
+    if (next !== grid) visit({ ...view, grid: next })
+  }
+  function search(text: string) {
+    edit({ columns: text })
+  }
   const [busy, loading] = useState(false)
   const columns = [...source.columns].sort((a, b) => Number(!!b.primary) - Number(!!a.primary))
   const available = grid && preview ? preview.columns : columns
   const allowed = available
     .map((column, i) => ({ column, i }))
     .filter(({ column: c }) => included(c, standard, unknown))
-  const matched = allowed.filter(({ column: c }) =>
-    [c.name, c.logicalName, c.type, c.target]
-      .join(' ')
-      .toLowerCase()
-      .includes(query.trim().toLowerCase()),
+  const filter = searchKey(query)
+  const matched = allowed.filter(
+    ({ column: c }) =>
+      !filter ||
+      [c.name, c.logicalName, c.type, c.target].some((n) => n && searchKey(n).includes(filter)),
   )
   const visible = grid ? matched.slice(0, 100) : matched
   async function load(file: File) {
@@ -166,8 +294,7 @@ function SourceDetail({
     try {
       if (file.size > 2 * 1024 * 1024 || !/\.(csv|json)$/i.test(file.name)) throw new Error()
       setPreview(previewRows(await file.text(), /\.csv$/i.test(file.name) ? 'csv' : 'json', columns))
-      showGrid(true)
-      search('')
+      edit({ grid: true, columns: '' })
     } catch {
       setError(
         'Extrait illisible ou sans colonne commune. Choisissez un CSV avec en-têtes ou un tableau JSON de 2 Mio maximum.',
@@ -185,7 +312,7 @@ function SourceDetail({
       c.target
     ) : (
       <button className="link" onClick={() => choose(target)}>
-        {sources[target].name}
+        {displayName(sources[target].name)}
         <ArrowRight />
       </button>
     )
@@ -194,14 +321,18 @@ function SourceDetail({
   return (
     <div className="source-detail">
       <div className="data-title">
-        <h3>{source.name}</h3>
-        <span>
+        <span className="source-kind">
           {source.kind === 'SharePoint'
             ? 'Liste SharePoint'
             : source.kind === 'Dataverse'
               ? 'Table Dataverse'
               : source.kind}
         </span>
+        <SourceName source={source} />
+        <button className="link" onClick={() => impact()}>
+          <Network />
+          Voir l’impact
+        </button>
         <small>
           {source.inferred ? 'Source déduite des formules' : 'Source déclarée'}
           {source.logicalName ? ' · ' + source.logicalName : ''}
@@ -345,6 +476,7 @@ function SourceDetail({
                       <th>Type</th>
                       <th>Origine</th>
                       <th>Relation</th>
+                      <th>Impact</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -365,6 +497,15 @@ function SourceDetail({
                           <small>{c.inferred ? 'Déduite des formules' : 'Métadonnées'}</small>
                         </td>
                         <td>{relation(c)}</td>
+                        <td>
+                          <button
+                            className="link"
+                            aria-label={'Impact de ' + c.name}
+                            onClick={() => impact(c.logicalName)}
+                          >
+                            Voir <ArrowRight />
+                          </button>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -378,31 +519,42 @@ function SourceDetail({
           Aucune colonne identifiable. L’export ne permet pas de reconstituer cette structure.
         </p>
       )}
-      <h4>
-        <Network size={17} />
-        Utilisation dans l’application · {uses.length}
-      </h4>
-      <div className="usage-list">
-        {!uses.length && <p>Aucun accès direct identifié dans les formules analysées.</p>}
-        {uses.slice(0, limit).map((u, i) => (
-          <div key={i}>
-            <span
-              className={
-                'access ' +
-                (u.mode === 'Lecture' ? 'read-access' : u.mode === 'Suppression' ? 'delete-access' : '')
-              }
-            >
-              {u.mode}
-            </span>
-            <span>{[u.page, u.control, u.property].filter(Boolean).join(' › ')}</span>
+      {!standalone && (
+        <>
+          <h4>
+            <Network size={17} />
+            Utilisation dans l’application · {uses.length}
+          </h4>
+          <div className="usage-list">
+            {!uses.length && <p>Aucun accès direct identifié dans les formules analysées.</p>}
+            {uses.slice(0, limit).map((u, i) => (
+              <div key={i}>
+                <span
+                  className={
+                    'access ' +
+                    (u.mode === 'Lecture'
+                      ? 'read-access'
+                      : u.mode === 'Suppression'
+                        ? 'delete-access'
+                        : '')
+                  }
+                >
+                  {u.mode}
+                </span>
+                <button className="link" onClick={() => locate(u)}>
+                  {[u.page, u.control, u.property].filter(Boolean).join(' › ')}
+                  <ArrowRight />
+                </button>
+              </div>
+            ))}
+            {uses.length > limit && (
+              <button className="link" onClick={() => edit({ limit: limit + 40 })}>
+                Afficher plus
+              </button>
+            )}
           </div>
-        ))}
-        {uses.length > limit && (
-          <button className="link" onClick={() => more(limit + 40)}>
-            Afficher plus
-          </button>
-        )}
-      </div>
+        </>
+      )}
     </div>
   )
 }

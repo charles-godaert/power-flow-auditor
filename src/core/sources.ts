@@ -12,7 +12,7 @@ function unpack(value: unknown): unknown {
   }
 }
 
-function columnType(raw: string) {
+export function columnType(raw: string) {
   if (/date|time/i.test(raw)) return 'Date'
   if (/bool/i.test(raw)) return 'Oui / Non'
   if (/integer|int32|int64|number|money|decimal|double|currency/i.test(raw)) return 'Nombre'
@@ -22,14 +22,14 @@ function columnType(raw: string) {
   if (/person|user/i.test(raw)) return 'Personne'
   if (/array|table/i.test(raw)) return 'Liste'
   if (/object|record/i.test(raw)) return 'Objet'
-  if (/string|text|memo/i.test(raw)) return 'Texte'
+  if (/string|text|memo|varchar/i.test(raw)) return 'Texte'
   return 'Inconnu'
 }
 
 function provider(value: string): DataSource['kind'] {
   if (/sharepoint/i.test(value)) return 'SharePoint'
   if (/dataverse|commondataservice|cdsdata|dynamics\.com/i.test(value)) return 'Dataverse'
-  if (/collectiondatasource/i.test(value)) return 'Collection'
+  if (/^collection(?:datasource(?:info)?)?\b/i.test(value)) return 'Collection'
   return 'Autre'
 }
 
@@ -48,7 +48,7 @@ export class SourceIndex {
     let source = this.find(name)
     if (!source) {
       if (this.sources.length >= 200) throw new RangeError()
-      source = { name: safeLabel(name), kind, inferred, columns: [], usages: [], findings: [] }
+      source = { name: safeLabel(name, 'source'), kind, inferred, columns: [], usages: [], findings: [] }
       this.columns.set(source, new Map())
       this.sources.push(source)
       this.aliases.set(name.toLowerCase(), source)
@@ -56,7 +56,7 @@ export class SourceIndex {
     if (kind !== 'Autre' && kind !== 'Indéterminée') source.kind = kind
     if (!inferred) source.inferred = false
     if (logicalName && logicalName !== name) {
-      source.logicalName = safeLabel(logicalName)
+      source.logicalName = safeLabel(logicalName, 'source')
       this.aliases.set(logicalName.toLowerCase(), source)
     }
     return source
@@ -114,6 +114,11 @@ export class SourceIndex {
         [type, row.ApiId, row.ConnectorId, row.DatasetName, row.ConnectorName].map(str).join(' '),
       )
       const source = this.add(name, kind, false, str(row.LogicalName) || str(row.EntitySetName))
+      const aliases = [row.EntitySetName, row.TableName]
+        .map(str)
+        .filter(Boolean)
+        .map((n) => safeLabel(n, 'source'))
+      if (aliases.length) source.aliases = aliases
       const names = fields(
         unpack(row.NativeCDSDataSourceInfoNameMapping ?? row.ConnectedDataSourceInfoNameMapping),
       )
@@ -126,7 +131,7 @@ export class SourceIndex {
           if (str(relationship.ReferencedEntity))
             targets.set(
               str(relationship.ReferencingAttribute),
-              safeLabel(str(relationship.ReferencedEntity)),
+              safeLabel(str(relationship.ReferencedEntity), 'source'),
             )
         }
 
@@ -147,7 +152,7 @@ export class SourceIndex {
           type: columnType([item.format, item['x-ms-format'], item.type].map(str).join(' ')),
           required: required.has(key),
           primary: item['x-ms-keyType'] === 'primary',
-          ...(target && { target: safeLabel(target) }),
+          ...(target && { target: safeLabel(target, 'source') }),
         })
       }
 
@@ -168,7 +173,7 @@ export class SourceIndex {
               a.Required === true ||
               /^(System|Application)Required$/.test(str(fields(a.RequiredLevel).Value)),
             primary: a.IsPrimaryId === true || entity.PrimaryIdAttribute === key,
-            ...(target && { target: safeLabel(target) }),
+            ...(target && { target: safeLabel(target, 'source') }),
           })
         }
       } else {

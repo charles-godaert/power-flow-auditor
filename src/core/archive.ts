@@ -22,9 +22,9 @@ function crc32(data: Uint8Array) {
   return ~crc >>> 0
 }
 
-// Indexer le répertoire central ZIP avant toute décompression. Les médias
-// et composants non sélectionnés ne sont jamais décompressés.
-export function zipIndex(data: Uint8Array) {
+// L'audit ne lit que les composants analysables. Seul l'export explicite
+// de la solution parcourt l'ensemble des fichiers, avec son propre budget.
+export function zipIndex(data: Uint8Array, mode: 'audit' | 'export' = 'audit') {
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength)
   const u16 = (p: number) => view.getUint16(p, true)
   const u32 = (p: number) => view.getUint32(p, true)
@@ -50,7 +50,10 @@ export function zipIndex(data: Uint8Array) {
     const nameSize = u16(pos + 28)
     cursor += 46 + nameSize + u16(pos + 30) + u16(pos + 32)
     if (cursor > end || nameSize > 2048) throw new Error(invalidZip)
-    let path = new TextDecoder().decode(data.subarray(pos + 46, pos + 46 + nameSize))
+    const original = new TextDecoder('utf-8', { fatal: mode === 'export' }).decode(
+      data.subarray(pos + 46, pos + 46 + nameSize),
+    )
+    let path = original
     try {
       path = decodeURIComponent(path)
     } catch {
@@ -58,8 +61,12 @@ export function zipIndex(data: Uint8Array) {
     }
     path = path.replaceAll('\\', '/').replace(/^(\.\/)+/, '')
     if (/^(\/|[a-z]:)|(^|\/)\.\.(\/|$)|\0/i.test(path)) throw new Error(invalidZip)
-    if (
-      !/(\.(?:json|msapp|pa\.yaml)|(^|\/)solution\.xml)$/i.test(path) ||
+    if (mode === 'export') {
+      if (original.endsWith('/')) continue
+    } else if (
+      !/(\.(?:json|msapp|pa\.yaml)|(^|\/)(?:solution|customizations|entity|environmentvariabledefinition)\.xml)$/i.test(
+        path,
+      ) ||
       /(^|\/)(__MACOSX|\.)/i.test(path)
     )
       continue

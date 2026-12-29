@@ -20,7 +20,10 @@ import { axes, categories, repo } from './catalog'
 import { rules } from './core/engine'
 import { dataRules } from './core/dataRules'
 import { appRules } from './core/appRules'
-import type { Audit } from './core/model'
+import ExportMenu from './Exports'
+import { maxSourceBytes } from './core/llm'
+import type { Snapshot } from './core/compare'
+import { auditTask } from './auditTask'
 import { Help, type Panel } from './Help'
 import { PlatformPreview } from './PlatformPreview'
 import Report from './Report'
@@ -43,13 +46,13 @@ function preference() {
 export default function App() {
   const [dark, toggle] = useState(preference)
   const [panel, show] = useState<Panel | null>(null)
-  const [data, setData] = useState<{ audit: Audit; demo: boolean } | null>(null)
+  const [data, setData] = useState<(Snapshot & { file: File | null }) | null>(null)
+  const [exportOnly, setExportOnly] = useState<File | null>(null)
   const [message, setMessage] = useState('')
   const [dragging, setDragging] = useState(false)
   const [busy, setBusy] = useState(false)
   const input = useRef<HTMLInputElement>(null)
-  const active = useRef<Worker | null>(null)
-  const timer = useRef<number>(0)
+  const active = useRef<(() => void) | null>(null)
   const drop = useRef<HTMLDivElement>(null)
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light'
@@ -61,14 +64,12 @@ export default function App() {
   }, [dark])
   useEffect(
     () => () => {
-      active.current?.terminate()
-      window.clearTimeout(timer.current)
+      active.current?.()
     },
     [],
   )
   function stop() {
-    window.clearTimeout(timer.current)
-    active.current?.terminate()
+    active.current?.()
     active.current = null
     setBusy(false)
   }
@@ -76,42 +77,36 @@ export default function App() {
     stop()
     setData(null)
     setMessage('')
+    setExportOnly(null)
     setDragging(false)
     window.scrollTo(0, 0)
   }
   function start(file: File | null) {
     if (busy) return
     setMessage('')
+    setExportOnly(null)
     setDragging(false)
     setBusy(true)
     function fail(error: string) {
       stop()
       setMessage(error)
+      if (file && file.size <= maxSourceBytes && /\.(zip|msapp|json|pa\.yaml)$/i.test(file.name))
+        setExportOnly(file)
     }
-    try {
-      const worker = new Worker(new URL('./audit.worker.ts', import.meta.url), { type: 'module' })
-      active.current = worker
-      worker.onerror = () =>
-        fail('L’analyse n’a pas pu démarrer. Rechargez la page dans un navigateur récent.')
-      worker.onmessage = ({ data }: { data: { result: Audit; error?: string } }) => {
-        if (active.current !== worker) return
-        if (data.error) return fail(data.error)
+    active.current = auditTask(
+      file,
+      (snapshot) => {
         stop()
-        setData({ audit: data.result, demo: !file })
+        setData({ ...snapshot, file })
         window.scrollTo(0, 0)
-      }
-      timer.current = window.setTimeout(
-        () => fail('Analyse interrompue après 30 secondes. Essayez une solution plus petite.'),
-        30000,
-      )
-      worker.postMessage(file)
-    } catch {
-      fail('Votre navigateur ne permet pas de lancer l’analyse locale.')
-    }
+      },
+      fail,
+    )
   }
   function select(files: FileList | null) {
     setDragging(false)
     if (!files?.length) return
+    setExportOnly(null)
     if (files.length > 1) return setMessage('Sélectionnez un seul fichier à la fois.')
     start(files[0])
   }
@@ -153,7 +148,7 @@ export default function App() {
         </div>
       </header>
       {data ? (
-        <Report audit={data.audit} demo={data.demo} reset={reset} rules={show} />
+        <Report currentVersion={data} file={data.file} reset={reset} rules={show} />
       ) : (
         <main className="home wrap">
           <section className="hero">
@@ -239,13 +234,28 @@ export default function App() {
               )}
             </div>
             {message && (
-              <div className="error" role="alert">
-                <AlertCircle />
-                {message}
-                <button className="icon-btn" onClick={() => setMessage('')} aria-label="Fermer">
-                  <X />
-                </button>
-              </div>
+              <>
+                <div className="error" role="alert">
+                  <AlertCircle />
+                  {message}
+                  <button
+                    className="icon-btn"
+                    onClick={() => {
+                      setMessage('')
+                      setExportOnly(null)
+                    }}
+                    aria-label="Fermer"
+                  >
+                    <X />
+                  </button>
+                </div>
+                {exportOnly && (
+                  <div className="export-only">
+                    <span>Sources en TXT sans audit. Les secrets éventuels restent visibles.</span>
+                    <ExportMenu file={exportOnly} />
+                  </div>
+                )}
+              </>
             )}
           </section>
           <section className="features">

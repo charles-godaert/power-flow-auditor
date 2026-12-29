@@ -1,3 +1,6 @@
+import { includeDataverse } from './dataverse'
+import type { Revisions } from './revisions'
+import { fileLabel, solutionName } from './solutionName'
 import { decode, zipIndex } from './archive'
 import { readCanvas, hasCanvasSource } from './canvas'
 import { analyzeFlow, safeLabel } from './engine'
@@ -13,53 +16,14 @@ const invalidJson = 'JSON illisible. Vérifiez le fichier de définition du flux
 const tooMany = 'Limite de 500 définitions dépassée. Répartissez les flux entre plusieurs solutions.'
 const tooLarge = 'Chaque définition JSON est limitée à 8 Mio.'
 
-// Le nom d'affichage est facultatif. Seuls ces champs de solution.xml sont
-// consultés, sans exécuter de parseur XML ni résoudre de DTD.
-function solutionName(bytes: Uint8Array): string {
-  let xml: string
-  try {
-    xml = decode(bytes)
-  } catch {
-    return ''
-  }
-  const section = /<LocalizedNames\b[^<>]*>/i.exec(xml)
-  const labels = section ? xml.slice(section.index).split(/<\/LocalizedNames>/i, 1)[0] : ''
-  let name = ''
-  for (const [tag] of labels.matchAll(/<LocalizedName\b[^<>]*>/gi)) {
-    const description = /\bdescription\s*=\s*(["'])(.*?)\1/i.exec(tag)?.[2]?.trim()
-    if (!description) continue
-    if (/\blanguagecode\s*=\s*['"]1036['"]/i.test(tag)) {
-      name = description
-      break
-    }
-    if (!name) name = description
-  }
-  name ||= /<UniqueName>([^<>]+)<\/UniqueName>/i.exec(xml)?.[1]?.trim() ?? ''
-  return name
-    .replaceAll('&quot;', '"')
-    .replaceAll('&apos;', "'")
-    .replaceAll('&lt;', '<')
-    .replaceAll('&gt;', '>')
-    .replaceAll('&amp;', '&')
-}
-
-function label(path: string) {
-  const stem = path
-    .split(/[/\\]/)
-    .pop()!
-    .replace(/\.(zip|json|msapp|pa\.yaml)$/i, '')
-    .replace(/[-_]?[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i, '')
-  return stem.trim() ? safeLabel(safeLabel(stem).replaceAll('_', ' ')) : ''
-}
-
-export function importSolution(bytes: Uint8Array, filename: string): Audit {
+export function importSolution(bytes: Uint8Array, filename: string, revisions?: Revisions): Audit {
   if (bytes.length > MAX_FILE_BYTES) throw new Error('La taille du fichier ne doit pas dépasser 50 Mio.')
   if (bytes.length === 0) throw new Error('Le fichier est vide.')
-  const audit: Audit = { name: label(filename) || 'Solution', flows: [], warnings: [] }
+  const audit: Audit = { name: fileLabel(filename) || 'Solution', flows: [], warnings: [] }
   let skipped = 0
   let definitions = 0
   let steps = 0
-  function parse(data: Uint8Array, fallbackName: string, standalone = false) {
+  function parse(data: Uint8Array, fallbackName: string, standalone = false, reference?: string) {
     let input: unknown
     try {
       input = JSON.parse(decode(data))
@@ -78,7 +42,7 @@ export function importSolution(bytes: Uint8Array, filename: string): Audit {
     for (const item of items) {
       const index = audit.flows.length + 1
       const fallback = items.length === 1 && fallbackName ? fallbackName : 'Flux ' + index
-      const flow = analyzeFlow(item, fallback, 'flow-' + index)
+      const flow = analyzeFlow(item, fallback, 'flow-' + index, revisions)
       if (!flow) {
         skipped++
         continue
@@ -86,6 +50,7 @@ export function importSolution(bytes: Uint8Array, filename: string): Audit {
       steps += flow.steps.length
       if (steps > MAX_STEPS)
         throw new Error('Limite de 20 000 étapes dépassée. Importez moins de flux à la fois.')
+      if (reference && items.length === 1) flow.reference = reference
       audit.flows.push(flow)
     }
   }
@@ -96,7 +61,7 @@ export function importSolution(bytes: Uint8Array, filename: string): Audit {
   function canvas(archive: () => ReturnType<typeof zipIndex>, name: string) {
     if (++attemptedApps > 25) throw new Error('Limite de 25 applications dépassée.')
     try {
-      const { app, warnings } = readCanvas(archive(), name, 'app-' + attemptedApps, budget)
+      const { app, warnings } = readCanvas(archive(), name, 'app-' + attemptedApps, budget, revisions)
       audit.apps ??= []
       audit.apps.push(app)
       audit.warnings.push(...warnings.map((w) => app.name + ' · ' + w))
@@ -117,16 +82,25 @@ export function importSolution(bytes: Uint8Array, filename: string): Audit {
     const entries = zipIndex(bytes)
     const manifest = entries.find((entry) => /(^|\/)solution\.xml$/i.test(entry.path))
     if (manifest && manifest.size <= 2 * MiB) {
-      const name = solutionName(manifest.read())
+      const bytes = manifest.read()
+      const name = solutionName(bytes)
+      if (name) {
+        const version = /<Version>\s*(\d{1,8}(?:\.\d{1,8}){1,3})\s*<\/Version>/i.exec(decode(bytes))?.[1]
+        if (version) audit.version = version
+      }
       if (name) audit.name = safeLabel(name) || audit.name
     }
     const archives = entries.filter((e) => /\.msapp$/i.test(e.path))
     if (archives.reduce((n, e) => n + e.size, 0) > MAX_FILE_BYTES)
       throw new Error('Les applications .msapp dépassent la limite cumulée de 50 Mio.')
     for (const file of archives)
-      canvas(() => zipIndex(file.read()), label(file.path.replace(/_DocumentUri\.msapp$/i, '.msapp')))
+      canvas(
+        () => zipIndex(file.read()),
+        fileLabel(file.path.replace(/_DocumentUri\.msapp$/i, '.msapp')),
+      )
     if (!archives.length && hasCanvasSource(entries)) canvas(() => entries, audit.name)
 
+    includeDataverse(audit, entries, revisions)
     const json = entries.filter((entry) => /\.json$/i.test(entry.path))
     const workflows = json.filter((entry) =>
       /(^|\/)((workflows|flows)\/[^/]+|definition)\.json$/i.test(entry.path),
@@ -142,15 +116,20 @@ export function importSolution(bytes: Uint8Array, filename: string): Audit {
     if (files.reduce((sum, file) => sum + file.size, 0) > MAX_JSON_TOTAL)
       throw new Error('Les définitions JSON décompressées dépassent la limite cumulée de 32 Mio.')
     for (const file of files) {
-      const name = /(^|\/)definition\.json$/i.test(file.path) ? '' : label(file.path)
-      parse(file.read(), name)
+      const name = /(^|\/)definition\.json$/i.test(file.path) ? '' : fileLabel(file.path)
+      parse(
+        file.read(),
+        name,
+        false,
+        /([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})\.json$/i.exec(file.path)?.[1],
+      )
     }
   } else {
     throw new Error(
       'Sélectionnez une solution .zip, un flux .json ou une application .msapp ou .pa.yaml.',
     )
   }
-  if (!audit.flows.length && !audit.apps?.length) {
+  if (!audit.flows.length && !audit.apps?.length && !audit.tables?.length) {
     if (invalidApps)
       throw new Error(
         'Application canevas illisible ou limites dépassées. Réenregistrez le fichier .msapp dans Power Apps Studio ou vérifiez les sources Src/*.pa.yaml.',

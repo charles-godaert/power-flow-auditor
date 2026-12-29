@@ -1,24 +1,24 @@
-import { useState } from 'react'
-import { ArrowRight, Database, PanelsTopLeft } from 'lucide-react'
+import { useView } from './navigation'
+import { ArrowRight, Network, Database, PanelsTopLeft } from 'lucide-react'
 import { DiagramView } from './Documentation'
 import { appDiagram } from './core/documentation'
-import type { CanvasApp } from './core/model'
+import type { CanvasApp, DataGroup, Location } from './core/model'
 import './canvas.css'
 
-export interface CanvasProps {
-  apps: CanvasApp[]
-  app: CanvasApp
+export interface CanvasProps<T extends DataGroup = CanvasApp> {
+  apps: T[]
+  app: T
   change: (id: string) => void
   choose: (index: number) => void
 }
 
-export function AppPicker({ apps, app, change }: Omit<CanvasProps, 'choose'>) {
+export function AppPicker({ apps, app, change }: Omit<CanvasProps<DataGroup>, 'choose'>) {
   return (
     <>
       <PanelsTopLeft size={20} />
       <select
         value={app.id}
-        aria-label="Application Power Apps"
+        aria-label={apps.some((a) => a.id === 'tables') ? 'Groupe de sources' : 'Application Power Apps'}
         onChange={(e) => change(e.target.value)}
       >
         {apps.map((a) => (
@@ -37,15 +37,21 @@ export default function CanvasReport({
   change,
   choose,
   findings,
-}: CanvasProps & { findings: () => void }) {
+  location,
+  impact,
+}: CanvasProps & { impact: () => void; location?: Location; findings: () => void }) {
   const pages = app.pages
   const screens = pages.filter((p) => p.kind === 'Écran').length
-  const [pageIndex, go] = useState(
+  const { view, visit } = useView()
+  const pageIndex =
+    view.page ??
     Math.max(
       0,
-      pages.findIndex((p) => p.kind === 'Écran'),
-    ),
-  )
+      pages.findIndex((p) => (location ? p.name === location.page : p.kind === 'Écran')),
+    )
+  function go(index: number) {
+    if (index !== pageIndex && index >= 0) visit({ ...view, page: index, target: undefined })
+  }
   const page = pages[pageIndex]
   const sources = app.sources
   return (
@@ -53,6 +59,10 @@ export default function CanvasReport({
       <div className="doc-select">
         <AppPicker app={app} apps={apps} change={change} />
         <span>{app.score}/100</span>
+        <button className="link" onClick={impact}>
+          <Network />
+          Voir l’impact
+        </button>
         <button className="link" onClick={findings}>
           {app.findings.length} constat{app.findings.length > 1 ? 's' : ''} <ArrowRight />
         </button>
@@ -90,6 +100,14 @@ export default function CanvasReport({
                   </button>
                 ),
             )}
+            {app.collections.map(
+              (collection, i) =>
+                collection.usages.some((u) => u.page === page.name) && (
+                  <span className="badge info" key={'collection-' + i}>
+                    Collection · {collection.name}
+                  </span>
+                ),
+            )}
             {page.destinations.map((dest) => (
               <button
                 className="link"
@@ -101,12 +119,25 @@ export default function CanvasReport({
               </button>
             ))}
           </div>
+          {location?.page === page.name && !location.control && (
+            <p className="highlight">
+              {page.name} · {location.property || page.kind}
+            </p>
+          )}
           <ol className="inventory">
             {page.controls.map((c, i) => (
-              <li key={i}>
+              <li
+                key={i}
+                className={
+                  location?.page === page.name && location.control === c.name ? 'highlight' : undefined
+                }
+              >
                 <span>{i + 1}</span>
                 <div>
                   <strong>{c.name}</strong>
+                  {location?.page === page.name && location.control === c.name && location.property && (
+                    <b className="property-tag"> · {location.property}</b>
+                  )}
                   <p>
                     {c.type} · {c.formulas} propriété{c.formulas > 1 ? 's' : ''}
                   </p>

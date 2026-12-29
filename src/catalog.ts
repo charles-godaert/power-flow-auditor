@@ -19,8 +19,10 @@ export const levels = {
 } as const
 export const priorities = Object.keys(levels) as Severity[]
 export const repo = 'https://github.com/charles-godaert/power-flow-auditor'
-export function download(text: string, name: string, type = 'text/plain') {
-  const url = URL.createObjectURL(new Blob([text], { type: type + ';charset=utf-8' }))
+export function download(content: string | Blob, name: string, type = 'text/plain') {
+  const file =
+    typeof content === 'string' ? new Blob([content], { type: type + ';charset=utf-8' }) : content
+  const url = URL.createObjectURL(file)
   const link = document.createElement('a')
   link.download = name
   link.href = url

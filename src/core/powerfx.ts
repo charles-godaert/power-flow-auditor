@@ -1,3 +1,4 @@
+import { revision, type FieldRevision, type Revisions } from './revisions'
 import { classifyColumns } from './columns'
 import { appRules } from './appRules'
 import { penalties } from './engine'
@@ -90,22 +91,27 @@ function tableName(tokens: string[]) {
 
 type Note = (rule: keyof typeof appRules, detail: string, property?: string) => void
 type Context = {
+  app: CanvasApp
   index: SourceIndex
   pageNames: Map<string, string>
   pending: { name: string; usage: Usage }[]
   copies: Map<DataSource, DataSource>
 }
 
-export function analyzeApp(app: CanvasApp, pages: Page[], index: SourceIndex) {
+export function analyzeApp(app: CanvasApp, pages: Page[], index: SourceIndex, revisions?: Revisions) {
   const forms = new Map<string, DataSource>()
   const pending: { name: string; usage: Usage }[] = []
   const pageNames = new Map(pages.map((p) => [p.name.toLowerCase(), safeLabel(p.name)]))
-  const context: Context = { index, pageNames, pending, copies: new Map() }
+  const context: Context = { app, index, pageNames, pending, copies: new Map() }
   let controls = 0
 
   function inspect(node: Control, page: CanvasPage, parent?: DataSource, root = false) {
     const name = safeLabel(node.name)
     const properties = Object.entries(node.properties)
+    const changes: FieldRevision[] = []
+    if (revisions)
+      revisions[app.id + '/' + (app.pages.length - 1) + '/' + (root ? 'root' : page.controls.length)] =
+        changes
     app.formulas += properties.length
     if (++controls > 5000 || app.formulas > 50000) throw new RangeError()
     if (!root) page.controls.push({ name, type: safeLabel(node.type), formulas: properties.length })
@@ -113,7 +119,13 @@ export function analyzeApp(app: CanvasApp, pages: Page[], index: SourceIndex) {
     function note(rule: keyof typeof appRules, detail: string, property = '') {
       const metadata = appRules[rule]
       const path = [page.name, root ? '' : name, property].filter(Boolean).join(' › ')
-      app.findings.push({ rule, path, detail, ...metadata })
+      app.findings.push({
+        rule,
+        path,
+        detail,
+        location: { page: page.name, control: root ? '' : name, property },
+        ...metadata,
+      })
       const { category, severity } = metadata
       app.scores[category] = Math.max(0, app.scores[category] - penalties[severity])
     }
@@ -137,7 +149,16 @@ export function analyzeApp(app: CanvasApp, pages: Page[], index: SourceIndex) {
       }
     }
     for (const [rawProperty, formula] of properties) {
-      inspectFormula(context, page, root ? '' : name, binding, note, rawProperty, formula)
+      inspectFormula(
+        context,
+        page,
+        root ? '' : name,
+        binding,
+        note,
+        rawProperty,
+        formula,
+        revisions ? changes : undefined,
+      )
     }
     for (const child of node.children) inspect(child, page, binding)
   }
@@ -171,18 +192,44 @@ export function analyzeApp(app: CanvasApp, pages: Page[], index: SourceIndex) {
 }
 
 function inspectFormula(
-  { index, pageNames, pending, copies }: Context,
+  { app, index, pageNames, pending, copies }: Context,
   page: CanvasPage,
   control: string,
   binding: DataSource | undefined,
   note: Note,
   rawProperty: string,
   formula: string,
+  changes?: FieldRevision[],
 ) {
   const property = safeLabel(rawProperty)
   const propertyKey = property.toLowerCase()
   const { tokens: t, secret, http } = tokenize(formula)
+  if (changes) {
+    // Réutiliser les jetons qui excluent déjà les chaînes et commentaires Power Fx.
+    let preview: string | undefined
+    if (!secret && !sensitiveKey(property) && t[0] === '=' && t.length <= 100) {
+      const tokens = t.slice(1).map((token) => {
+        if (token === '"') return '«…»'
+        if (/^\d+$/.test(token)) return token.length <= 3 ? token : '…'
+        return /^[\p{L}_']/u.test(token) ? safeLabel(token) : token
+      })
+      const text = tokens
+        .join(' ')
+        .replace(/\s+([,;)\]}.])/g, '$1')
+        .replace(/([(\[{.])\s+/g, '$1')
+        .replace(/([\p{L}\d_]) \(/gu, '$1(')
+      if (text !== '«…»' && text.length <= 240) preview = text
+    }
+    changes.push({ name: property, stamp: revision(formula), preview })
+  }
   const usage = (mode: Mode): Usage => ({ page: page.name, control, property, mode })
+  const columns = new Map<DataSource, Set<string>>()
+  function column(source: DataSource, key: string) {
+    if (!key) return
+    index.column(source, key)
+    if (!columns.has(source)) columns.set(source, new Set())
+    columns.get(source)!.add(safeLabel(key))
+  }
   const touches = new Map<DataSource, Mode>()
   const mark = (source: DataSource, mode: Mode) => {
     if (!touches.has(source) || mode === 'Suppression' || mode === 'Écriture') touches.set(source, mode)
@@ -193,7 +240,7 @@ function inspectFormula(
   if (propertyKey === 'datafield' && binding) {
     const field = /^\s*=?\s*"([^"]{1,200})"\s*$/.exec(formula)?.[1]
     if (field) {
-      index.column(binding, field)
+      column(binding, field)
       mark(binding, 'Liaison')
     }
   }
@@ -219,6 +266,11 @@ function inspectFormula(
       const first = identifier(t[i + 1])
       const mode = calls.get(call)
       let source: DataSource | undefined
+      if (call === 'run' && t[i - 2] === '.' && identifier(t[i - 3])) {
+        app.calls ??= []
+        if (app.calls.length >= 15000) throw new RangeError()
+        app.calls.push({ name: safeLabel(identifier(t[i - 3])), page: page.name, control, property })
+      }
       if (call === 'navigate') {
         navigate = true
         const target = pageNames.get(first.toLowerCase())
@@ -259,13 +311,13 @@ function inspectFormula(
       const source = index.find(key)
       if (source) {
         mark(source, propertyKey === 'datasource' ? 'Liaison' : 'Lecture')
-        if (t[i + 1] === '.') index.column(source, identifier(t[i + 2]))
+        if (t[i + 1] === '.') column(source, identifier(t[i + 2]))
       }
     }
     if (/^this(item|record)$/i.test(token) && t[i + 1] === '.') {
       const source = /^thisitem$/i.test(token) ? binding : (scope?.source ?? binding)
       if (source) {
-        index.column(source, identifier(t[i + 2]))
+        column(source, identifier(t[i + 2]))
         mark(source, 'Lecture')
       }
     }
@@ -277,7 +329,7 @@ function inspectFormula(
           [',', ';', '('].includes(t[i - 1]) &&
           ['=', '<', '>', ',', ';', ')', '.'].includes(t[i + 1]))
       )
-        index.column(scope.source, key)
+        column(scope.source, key)
     }
   }
   if (copied)
@@ -296,5 +348,8 @@ function inspectFormula(
     )
   if (navigate && propertyKey === 'onstart')
     note('APP-07', 'OnStart contient un appel à Navigate.', property)
-  for (const [source, mode] of touches) index.record(source, usage(mode))
+  for (const [source, mode] of touches) {
+    const fields = columns.get(source)
+    index.record(source, { ...usage(mode), ...(fields && { columns: [...fields] }) })
+  }
 }
