@@ -9,6 +9,7 @@ test('retour au constat déplié, historique natif et chemin sans données dans 
   page,
 }) => {
   await demo(page)
+  await page.locator('.scope.apps').click()
   const query = page.getByLabel('Rechercher un constat')
   await query.fill('APP-05')
   await page.locator('.issue summary').click()

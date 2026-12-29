@@ -64,7 +64,7 @@ export function zipIndex(data: Uint8Array, mode: 'audit' | 'export' = 'audit') {
     if (mode === 'export') {
       if (original.endsWith('/')) continue
     } else if (
-      !/(\.(?:json|msapp|pa\.yaml)|(^|\/)(?:solution|customizations|entity|environmentvariabledefinition)\.xml)$/i.test(
+      !/(\.(?:json|msapp|pa\.yaml)|(^|\/)(?:solution|customizations|entity|environmentvariabledefinition|environmentvariablevalues?)\.xml)$/i.test(
         path,
       ) ||
       /(^|\/)(__MACOSX|\.)/i.test(path)

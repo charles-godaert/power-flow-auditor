@@ -103,7 +103,7 @@ export function diagram(flow: Flow): string {
 }
 
 // One line per field. Escape Markdown formatting, table separators and raw HTML.
-function md(text: string): string {
+export function md(text: string): string {
   return text
     .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ')
     .trim()

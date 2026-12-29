@@ -33,6 +33,7 @@ export type Detail = {
   before?: string
   after?: string
   masked?: boolean
+  technical?: boolean
   target?: Destination
 }
 export type Change = {
@@ -52,6 +53,8 @@ const yesNo = (flag?: boolean) => (flag ? 'Oui' : 'Non')
 // Deux fichiers individuels peuvent porter des noms de version différents.
 function standalone({ audit, filename = '' }: Snapshot) {
   if (/\.json$/i.test(filename) && audit.flows.length === 1) return 'Flux'
+  if (/\.zip$/i.test(filename) && audit.apps?.length === 1 && audit.apps[0].name === fileLabel(filename))
+    return 'Application'
   if (/\.(msapp|pa\.yaml)$/i.test(filename) && audit.apps?.length === 1) return 'Application'
 }
 
@@ -172,6 +175,9 @@ function items({ audit, revisions }: Snapshot, single?: Item['kind']) {
     for (const [index, s] of group.sources.entries()) {
       const target: Destination = { scope: 'data', id: group.id, index }
       const parts = new Map<string, Part>()
+      const settings = revisions[group.id + '/source/' + index]
+      if (settings)
+        parts.set('/binding', { type: 'Connexion', summary: s.kind, name: s.name, settings, target })
       for (const c of s.columns) {
         const name = c.logicalName === c.name ? c.name : c.name + ' · ' + c.logicalName
         parts.set(c.logicalName.toLowerCase(), {
@@ -241,7 +247,14 @@ function describe(left: Part | undefined, right: Part | undefined, details: Deta
   for (const field of new Set([...Object.keys(left.fields ?? {}), ...Object.keys(right.fields ?? {})])) {
     const before = left.fields?.[field],
       after = right.fields?.[field]
-    if (before !== after) details.push({ ...base, field, before, after })
+    if (before !== after)
+      details.push({
+        ...base,
+        field,
+        before,
+        after,
+        technical: field === 'Origine' || field === 'Définition',
+      })
   }
   if (!left.settings && !right.settings) return
   const old = new Map(left.settings?.map((s) => [s.name, s]))
@@ -261,6 +274,7 @@ function describe(left: Part | undefined, right: Part | undefined, details: Deta
       target: location,
       before: a ? a.preview || 'Valeur masquée' : undefined,
       after: b ? b.preview || 'Valeur masquée' : undefined,
+      technical: field === 'Métadonnées',
       masked: !!a && !!b && a.preview === b.preview,
     })
   }

@@ -146,7 +146,21 @@ export default function DataReport({
                       aria-label="Rechercher une source"
                       placeholder="Rechercher une source"
                       value={query}
-                      onChange={(e) => edit({ query: e.target.value })}
+                      onChange={(e) => {
+                        const query = e.target.value
+                        const key = searchKey(query)
+                        const match = (s: DataSource) =>
+                          [s.name, s.logicalName, s.kind].some((n) => n && searchKey(n).includes(key))
+                        const index = sources.findIndex(match)
+                        if (index >= 0 && !match(sources[source]))
+                          edit({
+                            query,
+                            columns: undefined,
+                            limit: undefined,
+                            target: { scope: 'data', id: app.id, index },
+                          })
+                        else edit({ query })
+                      }}
                     />
                   </label>
                 )}
@@ -180,29 +194,31 @@ export default function DataReport({
                   )}
                 </div>
               </aside>
-              <SourceDetail
-                key={source}
-                column={column}
-                impact={(c) => impact(source, c)}
-                locate={(u) => go({ scope: 'apps', id: app.id, location: u })}
-                standalone={app.id === 'tables'}
-                standard={standard}
-                unknown={unknown}
-                source={sources[source]}
-                sources={sources}
-                choose={(index) =>
-                  visit(
-                    {
-                      ...view,
-                      query: '',
-                      columns: undefined,
-                      limit: undefined,
-                      target: { scope: 'data', id: app.id, index },
-                    },
-                    'target',
-                  )
-                }
-              />
+              {!!matches.length && (
+                <SourceDetail
+                  key={source}
+                  column={column}
+                  impact={(c) => impact(source, c)}
+                  locate={(u) => go({ scope: 'apps', id: app.id, location: u })}
+                  standalone={app.id === 'tables'}
+                  standard={standard}
+                  unknown={unknown}
+                  source={sources[source]}
+                  sources={sources}
+                  choose={(index) =>
+                    visit(
+                      {
+                        ...view,
+                        query: '',
+                        columns: undefined,
+                        limit: undefined,
+                        target: { scope: 'data', id: app.id, index },
+                      },
+                      'target',
+                    )
+                  }
+                />
+              )}
             </div>
           )}
         </>

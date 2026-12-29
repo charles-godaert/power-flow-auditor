@@ -10,6 +10,17 @@ Audit Power Automate cloud flows and Power Apps canvas apps. Drop in a solution 
 
 ![Power Platform Auditor home screen showing the file drop zone and four audit categories](docs/accueil.png)
 
+## Explore the solution
+
+Mixed solutions open in **Vue d’ensemble** (Overview). For standalone files, open it from the report. Try the demo to explore these tools with fictional data.
+
+- **Synthèse** lists priority findings, connectors, variables and frequently used components. Select a SharePoint or Dataverse total to browse the sources. Totals include sources referenced only by flows, whose schemas may be unavailable.
+- **Power Fx** searches functions, variables, properties and controls. Select a match to open its location. Previews are abbreviated and hide string literals.
+- **À vérifier** flags hardcoded values, unresolved calls, screens with no detected incoming navigation, variables or collections without detected reads and potentially unused sources. Check for dynamic or external references before deleting anything.
+- **Mise en production** provides manual checks tailored to the report. Check completed items and select **Documentation fonctionnelle** to download a Markdown guide including progress, screens, steps, sources and interactions. Progress is kept in memory for the current audit. No deployment occurs.
+
+![Demo solution overview](docs/synthese.png)
+
 ## Audit Power Automate flows
 
 The interface is in French. The steps below use the labels you’ll see on screen.
@@ -60,10 +71,16 @@ Under **Dépendances** (Dependencies), select a component. The left side shows w
 
 **Données** also reads Dataverse tables from `customizations.xml` and `Entity.xml` (32 MiB combined with variable definition XML). Tables without an app appear under **Tables de la solution**. A source mentioned only by a flow may appear on the map without a schema. The map uses names and identifiers visible in formulas and actions. Dynamic references, aliases and ambiguous names can lead to missing or incorrect links. Check usage before dropping a column.
 
+In **Dépendances → Vue graphique**, pan or zoom to follow links from each component to the components it uses. The graph shows up to 80 components. Filters search the entire report and include direct neighbors up to the display limit. Select a node to open the impact view.
+
+![Interactive dependency graph](docs/graphe.png)
+
 Open the current version and select **Comparer → Choisir la version précédente**. Two views separate changes in the solution from changes in the audit.
 
 - **Composants** (Components) lists additions, edits and removals, even when scores stay the same. Filter by type and expand a component to see **Avant** (Before) and **Après** (After). Select a linked step, control or column to open it in the current report.
 - **Constats** (Findings) shows new and missing findings and score changes. Removing a component can also make a finding disappear.
+
+Search by step or property, filter by category and hide technical changes to metadata or column origins. The **Markdown** and **JSON** comparison reports include all changes in both views regardless of filters. Dataverse XML properties take precedence over cached Power Apps metadata. Identified SharePoint sites use local numbers to distinguish them without revealing their URLs.
 
 Try **Essayer la démo → Comparer → Essayer avec une version d’exemple** without uploading a file. The flow now runs every hour instead of every four hours. The app gallery now shows only unprocessed requests.
 
@@ -72,6 +89,8 @@ Try **Essayer la démo → Comparer → Essayer avec une version d’exemple** w
 The comparison covers definitions available in the exports, including data schemas and environment variable definitions. It excludes business records. Expression previews are abbreviated and hide string literals and variable values. The auditor matches names or identifiers. Renames and partial imports may appear as removals.
 
 ## Prepare files for Copilot or another LLM
+
+**Exporter → Export LLM** downloads all sources immediately. Choose **Choisir les composants du ZIP** for a custom archive. Select files by category. Each MSAPP is grouped and a source file may contain several definitions. Check the contents before sending. Standalone JSON documents without a flow definition are rejected.
 
 ![Export menu with the three formats and their uses](docs/exports.png)
 

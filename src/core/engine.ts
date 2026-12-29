@@ -1,5 +1,5 @@
-import { revision, stepRevisions, type Revisions } from './revisions'
-import { references, resolveReads } from './references'
+import { literalKinds, revision, stepRevisions, type Revisions } from './revisions'
+import { references, resolveReads, type ColumnRead } from './references'
 import {
   compact,
   email,
@@ -316,7 +316,8 @@ export function analyzeFlow(
   if (!parsed) return null
   const { definition, parameters, name } = parsed
   const steps: Step[] = []
-  const columnReads = new Map<Step, { step: string; column: string }[]>()
+  const loops = new Map<string, string>()
+  const columnReads = new Map<Step, ColumnRead[]>()
   const findings: Finding[] = []
   const scores = { quality: 100, performance: 100, security: 100, reliability: 100 }
   let count = 0,
@@ -362,7 +363,7 @@ export function analyzeFlow(
         ...(trigger && { trigger }),
         after: [],
       }
-      references(step, action, columnReads)
+      references(step, action, columnReads, loops)
       if (revisions) revisions[id + '/' + step.id] = stepRevisions(action)
       steps.push(step)
       const ancestors =
@@ -511,7 +512,7 @@ export function analyzeFlow(
     throw error
   }
   const score = Object.values(scores).reduce((sum, value) => sum + value, 0) / 4
-  resolveReads(steps, columnReads)
+  resolveReads(steps, columnReads, loops)
   if (revisions) {
     try {
       revisions[id] = [{ name: 'Définition', stamp: revision([definition, ...parameters]) }]
@@ -523,7 +524,11 @@ export function analyzeFlow(
           settings.set(key, list)
         }
       for (const [key, values] of settings)
-        revisions[id].push({ name: 'Paramètre · ' + safeLabel(key), stamp: revision(values) })
+        revisions[id].push({
+          name: 'Paramètre · ' + safeLabel(key),
+          stamp: revision(values),
+          literals: literalKinds(values),
+        })
     } catch {
       return null
     }

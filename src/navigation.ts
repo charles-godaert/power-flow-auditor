@@ -2,12 +2,20 @@ import { createContext, useContext, useLayoutEffect, useRef, useState } from 're
 import type { Category, Severity } from './core/model'
 import type { Destination } from './core/explore'
 
-export type Scope = Destination['scope'] | 'compare'
+export type Scope = Destination['scope'] | 'compare' | 'overview'
 export type Tab = 'findings' | 'list' | 'docs' | 'screens'
 export type View = {
   scope: Scope
   target?: Destination
   tab?: Tab
+  overview?: 'summary' | 'fx' | 'review' | 'deploy'
+  graph?: boolean
+  graphKind?: string
+  graphQuery?: string
+  zoom?: number
+  fxApp?: string
+  fxQuery?: string
+  sourceKind?: string
   selected?: string
   axis?: Category | ''
   severity?: Severity | ''
@@ -29,6 +37,7 @@ type Entry = {
   inventory: number
   issue?: number
   table?: [number, number]
+  graph?: [number, number]
 }
 type Controls = {
   view: View
@@ -50,6 +59,8 @@ function capture(entry: Entry) {
   entry.expanded = issues.flatMap((el, i) => (el.open ? [i] : []))
   entry.issue = issues.findIndex((el) => el.contains(document.activeElement))
   const table = document.querySelector('.report .data-scroll')
+  const graph = document.querySelector('.graph-area')
+  if (graph) entry.graph = [graph.scrollLeft, graph.scrollTop]
   if (table) entry.table = [table.scrollLeft, table.scrollTop]
   entry.inventory = document.querySelector('.report .inventory')?.scrollTop ?? 0
 }
@@ -61,6 +72,7 @@ function restore(entry: Entry) {
   })
   const inventory = document.querySelector('.report .inventory')
   if (inventory) inventory.scrollTop = entry.inventory
+  if (entry.graph) document.querySelector('.graph-area')?.scrollTo(...entry.graph)
   if (entry.table) document.querySelector('.report .data-scroll')?.scrollTo(...entry.table)
   window.scrollTo(0, entry.y)
 }
@@ -99,6 +111,15 @@ export function useReportNavigation(first: Scope) {
     }
     function pop(e: PopStateEvent) {
       if (e.state?.session === session) move(e.state.index)
+      else if (e.state?.session) {
+        // Une entrée d’un audit terminé ne doit jamais rouvrir ses données.
+        history.replaceState({ session, index: 0 }, '')
+        move(0)
+        if (index.current === 0) {
+          entries.current.splice(1)
+          redraw((n) => n + 1)
+        }
+      }
     }
     window.addEventListener('popstate', pop)
     return () => {

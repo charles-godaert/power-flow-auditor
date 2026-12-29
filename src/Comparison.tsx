@@ -10,6 +10,9 @@ import {
   X,
 } from 'lucide-react'
 import { compare, type Snapshot, type Change, type Detail } from './core/compare'
+import { download } from './catalog'
+import { normalize } from './core/explore'
+import { md } from './core/documentation'
 import { auditTask } from './auditTask'
 import type { Navigate } from './Explore'
 
@@ -35,6 +38,7 @@ export default function Comparison({
   go: Navigate
   close: () => void
 }) {
+  const [version, refresh] = useState(0)
   const [previous, set] = useState<Snapshot>()
   const [file, load] = useState<File | null>(null)
   const [error, fail] = useState('')
@@ -44,6 +48,7 @@ export default function Comparison({
     return auditTask(
       file,
       (snapshot) => {
+        refresh((n) => n + 1)
         set(snapshot)
         load(null)
       },
@@ -103,7 +108,6 @@ export default function Comparison({
               const f = e.target.files?.[0]
               e.target.value = ''
               if (f) {
-                set(undefined)
                 load(f)
                 fail('')
               }
@@ -128,10 +132,21 @@ export default function Comparison({
               Analyse partielle. Vérifiez les fichiers ignorés avant de conclure à un retrait.
             </p>
           )}
+          <div className="vrow diff-exports">
+            <strong>Rapport comparatif complet</strong>
+            <div className="vtools">
+              <button className="chip" onClick={() => exportChanges(previous, current, changes, false)}>
+                Markdown
+              </button>
+              <button className="chip" onClick={() => exportChanges(previous, current, changes, true)}>
+                JSON
+              </button>
+            </div>
+          </div>
           {changes.length === 0 ? (
             <h3 role="status">Aucune différence détectée dans les composants analysés.</h3>
           ) : (
-            <Results changes={changes} go={go} />
+            <Results key={version} changes={changes} go={go} />
           )}
           <p className="caption">
             Applications, flux et schémas sont rapprochés par nom ou identifiant. Un renommage peut
@@ -152,12 +167,27 @@ function Results({ changes, go }: { changes: Change[]; go: Navigate }) {
   const [kind, pick] = useState('')
   const [filter, show] = useState('Tous')
   const [limit, more] = useState(40)
-  const source = audit ? findings : components
+  const [query, search] = useState('')
+  const [hide, hideTechnical] = useState(false)
+  const [batch, expand] = useState({ id: 0, open: false })
+  const q = normalize(query)
+  const match = (...words: (string | undefined)[]) => normalize(words.join(' ')).includes(q)
+  const source = (audit ? findings : components).flatMap((c) => {
+    const all = !q || match(c.name, c.kind, c.status)
+    if (audit)
+      return all || [...c.added, ...c.removed].some((f) => match(f.path, f.rule, f.title)) ? [c] : []
+    const details = c.details.filter(
+      (d) => (!hide || !d.technical) && (all || match(d.name, d.field, d.before, d.after)),
+    )
+    return details.length || (!c.details.length && all) ? [{ ...c, details }] : []
+  })
   const group = source.filter((c) => !kind || kind === c.kind)
   const visible = group.filter((c) => filter === 'Tous' || filter === c.status)
   const count = (key: 'added' | 'removed') => visible.reduce((n, c) => n + c[key].length, 0)
   function switchTab(audit: boolean) {
     select(audit)
+    search('')
+    expand({ id: batch.id + 1, open: false })
     pick('')
     show('Tous')
     more(40)
@@ -174,15 +204,87 @@ function Results({ changes, go }: { changes: Change[]; go: Navigate }) {
           Constats <b>{findings.reduce((n, c) => n + c.added.length + c.removed.length, 0)}</b>
         </button>
       </div>
-      {!source.length ? (
+      {!(audit ? findings : components).length ? (
         <p role="status">
           {audit ? 'Aucun changement de constat ou de score.' : 'Aucun changement de composant détecté.'}
         </p>
       ) : (
         <>
+          <div className="vrow diff-search">
+            <input
+              type="search"
+              className="vinput"
+              aria-label="Rechercher dans les différences"
+              placeholder="Rechercher dans les différences…"
+              value={query}
+              onChange={(e) => {
+                search(e.target.value)
+                show('Tous')
+                pick('')
+                more(40)
+              }}
+            />
+            {!audit && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={hide}
+                  onChange={(e) => {
+                    hideTechnical(e.target.checked)
+                    pick('')
+                    show('Tous')
+                  }}
+                />{' '}
+                Masquer les changements techniques
+              </label>
+            )}
+            <div className="vtools">
+              <button className="link" onClick={() => expand({ open: true, id: batch.id + 1 })}>
+                Tout déplier
+              </button>
+              <button className="link" onClick={() => expand({ open: false, id: batch.id + 1 })}>
+                Tout replier
+              </button>
+            </div>
+          </div>
+          {!audit && (
+            <div className="vtools category-counts">
+              <button
+                className="chip"
+                aria-pressed={!kind}
+                onClick={() => {
+                  pick('')
+                  show('Tous')
+                  more(40)
+                }}
+              >
+                Tous les composants · {source.length}
+              </button>
+              {Object.entries(kinds).map(([k, label]) => {
+                const n = source.filter((c) => c.kind === k).length
+                return (
+                  n > 0 && (
+                    <button
+                      className="chip"
+                      key={k}
+                      aria-pressed={kind === k}
+                      onClick={() => {
+                        pick(kind === k ? '' : k)
+                        show('Tous')
+                        more(40)
+                      }}
+                    >
+                      {label} · {n}
+                    </button>
+                  )
+                )
+              })}
+            </div>
+          )}
           <div className="changes-filter">
             <select
               aria-label="Type de composant"
+              className={audit ? '' : 'compact-kind'}
               value={kind}
               onChange={(e) => {
                 pick(e.target.value)
@@ -195,7 +297,7 @@ function Results({ changes, go }: { changes: Change[]; go: Navigate }) {
                 ([k, label]) =>
                   source.some((c) => c.kind === k) && (
                     <option key={k} value={k}>
-                      {label}
+                      {label} · {source.filter((c) => c.kind === k).length}
                     </option>
                   ),
               )}
@@ -230,8 +332,15 @@ function Results({ changes, go }: { changes: Change[]; go: Navigate }) {
               valeurs sensibles restent masquées.
             </p>
           )}
+          {!visible.length && <p role="status">Aucune différence pour ces filtres.</p>}
           {visible.slice(0, limit).map((change, i) => (
-            <Delta key={[kind, filter, audit, i].join('/')} change={change} audit={audit} go={go} />
+            <Delta
+              key={[kind, filter, audit, batch.id, change.name, change.kind, i].join('/')}
+              initial={batch.open}
+              change={change}
+              audit={audit}
+              go={go}
+            />
           ))}
           {visible.length > limit && (
             <button className="link" onClick={() => more(limit + 40)}>
@@ -244,12 +353,22 @@ function Results({ changes, go }: { changes: Change[]; go: Navigate }) {
   )
 }
 
-function Delta({ change: c, audit, go }: { change: Change; audit: boolean; go: Navigate }) {
-  const [open, toggle] = useState(false)
+function Delta({
+  change: c,
+  audit,
+  go,
+  initial,
+}: {
+  change: Change
+  audit: boolean
+  go: Navigate
+  initial: boolean
+}) {
+  const [open, toggle] = useState(initial)
   const [limit, more] = useState(30)
   const n = c.details.length
   return (
-    <details className="delta" onToggle={(e) => toggle(e.currentTarget.open)}>
+    <details className="delta" open={open} onToggle={(e) => toggle(e.currentTarget.open)}>
       <summary>
         <span data-change={c.status}>{c.status}</span>
         <strong>
@@ -340,4 +459,50 @@ function DiffLine({ detail: d, go }: { detail: Detail; go: Navigate }) {
       )}
     </div>
   )
+}
+
+function exportChanges(before: Snapshot, after: Snapshot, changes: Change[], json: boolean) {
+  function label(s: Snapshot) {
+    return [s.audit.name, s.audit.version, s.filename].filter(Boolean).join(' · ')
+  }
+  const previous = label(before),
+    current = label(after)
+  const warnings = [...before.audit.warnings, ...after.audit.warnings]
+  if (json) {
+    download(
+      JSON.stringify({ previous, current, warnings, changes }, null, 2),
+      'comparaison.json',
+      'application/json',
+    )
+    return
+  }
+  const lines = [
+    '# Comparaison des versions',
+    '',
+    md(previous) + ' → ' + md(current),
+    '',
+    ...warnings.map((w) => '> ' + md(w)),
+  ]
+  if (!changes.length) lines.push('Aucune différence détectée.')
+  for (const c of changes) {
+    lines.push('', '## ' + [c.kind, c.name, c.status].map(md).join(' · '), '')
+    if (c.score) lines.push('Score ' + md(c.score), '')
+    for (const d of c.details)
+      lines.push(
+        '- ' +
+          md(d.name) +
+          ' · ' +
+          md(d.field) +
+          ' — ' +
+          (d.masked
+            ? 'Contenu modifié, détail masqué'
+            : md(d.before ?? 'Absent') + ' → ' + md(d.after ?? 'Absent')),
+      )
+    for (const [name, list] of [
+      ['Nouveau', c.added],
+      ['Disparu', c.removed],
+    ] as const)
+      for (const f of list) lines.push('- ' + [name, f.rule, f.title, f.path].map(md).join(' · '))
+  }
+  download(lines.join('\n'), 'comparaison.md', 'text/markdown')
 }

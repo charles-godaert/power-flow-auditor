@@ -82,10 +82,10 @@ describe('Solution par composant pour LLM', () => {
 
   it('compacte le JSON sans arrondir les nombres ni modifier les chaînes, les clés ou les doublons', async () => {
     const raw =
-      ' { "n" : 900719925474099312, "n": 1.2300, "clientdata": "{\\"x\\": \\"a  b\\"}", "url": "https://test.invalid" }\r\n'
+      ' { "actions": {}, "triggers": {}, "n" : 900719925474099312, "n": 1.2300, "clientdata": "{\\"x\\": \\"a  b\\"}", "url": "https://test.invalid" }\r\n'
     const result = await archive(solutionExport(strToU8(raw), 'flux.json')[0])
     expect(result['flux.txt'].split('\n')[1]).toBe(
-      '{"n":900719925474099312,"n":1.2300,"clientdata":"{\\"x\\": \\"a  b\\"}","url":"https://test.invalid"}',
+      '{"actions":{},"triggers":{},"n":900719925474099312,"n":1.2300,"clientdata":"{\\"x\\": \\"a  b\\"}","url":"https://test.invalid"}',
     )
   })
 

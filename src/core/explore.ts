@@ -113,10 +113,20 @@ export function explore(audit: Audit) {
         (s.kind === 'SharePoint'
           ? s.aliases?.find((name) => /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(name))
           : undefined)
-      const identity = key && key !== '[masqué]' ? s.kind + '/' + key.toLowerCase() : undefined
+      const identity =
+        key && key !== '[masqué]'
+          ? s.kind + '/' + (s.site ? s.site + '/' : '') + key.toLowerCase()
+          : undefined
       const n =
         (identity && shared.get(identity)) ||
-        node(group.id + '/' + index, s.name, 'Données', s.kind, target, s)
+        node(
+          group.id + '/' + index,
+          s.name,
+          'Données',
+          [s.kind, s.site].filter(Boolean).join(' · '),
+          target,
+          s,
+        )
       if (identity) shared.set(identity, n)
       bySource.set(s, n)
       for (const alias of [s.name, s.logicalName, ...(s.aliases ?? [])])
@@ -131,7 +141,13 @@ export function explore(audit: Audit) {
       for (const f of s.findings) add(f.title, f.rule + ' · ' + s.name, target)
     }
   function keys(n: Component, cols: string[] = []) {
-    return cols.map((c) => columnMaps.get(n)?.get(c.toLowerCase()) ?? c)
+    const aliases = columnMaps.get(n) ?? new Map<string, string>()
+    columnMaps.set(n, aliases)
+    return cols.map((c) => {
+      const key = c.toLowerCase()
+      if (!aliases.has(key)) aliases.set(key, c)
+      return aliases.get(key)!
+    })
   }
   for (const [s, n] of bySource) {
     const target = n.target
@@ -168,6 +184,15 @@ export function explore(audit: Audit) {
       link(from, to, locationName(call), 'Appel', { ...target, location: call })
     }
   }
+  const siteLists = new Map<string, Set<string>>()
+  for (const f of audit.flows)
+    for (const { table } of f.steps)
+      if (table?.site) {
+        const key = table.name.toLowerCase()
+        const sites = siteLists.get(key) ?? new Set<string>()
+        sites.add(table.site)
+        siteLists.set(key, sites)
+      }
   for (const f of audit.flows) {
     const from = nodes.get(f.id)!
     for (const issue of f.findings)
@@ -182,7 +207,13 @@ export function explore(audit: Audit) {
         const matches = (key: string) =>
           sources
             .get(key)
-            ?.filter((n) => n.source?.kind === table.kind || n.source?.kind === 'Indéterminée')
+            ?.filter(
+              (n) =>
+                (n.source?.kind === table.kind || n.source?.kind === 'Indéterminée') &&
+                (!table.site ||
+                  n.source?.site === table.site ||
+                  (!n.source?.site && (siteLists.get(key)?.size ?? 0) <= 1)),
+            )
         const key = table.name.toLowerCase()
         const candidates = matches(key)
         const to =
@@ -190,7 +221,15 @@ export function explore(audit: Audit) {
           (!candidates?.length && table.kind === 'Dataverse' && key.endsWith('s')
             ? one(matches(key.slice(0, -1)))
             : undefined) ??
-          node(table.kind + '/' + key, table.name, 'Données', table.kind + ' · Flux')
+          node(
+            table.kind +
+              '/' +
+              (table.site && (siteLists.get(key)?.size ?? 0) > 1 ? table.site + '/' : '') +
+              key,
+            table.name,
+            'Données',
+            [table.kind, table.site, 'Flux'].filter(Boolean).join(' · '),
+          )
         tables.set(step.id, to)
         link(from, to, path, table.mode, target, keys(to, table.columns))
       } else if (step.connector) {
@@ -224,9 +263,9 @@ export function explore(audit: Audit) {
   }
   for (const n of nodes.values())
     if (n.kind === 'Données') {
+      const declared = new Set(n.source?.columns.map((c) => c.logicalName))
       for (const column of n.columns)
-        if (!columnMaps.get(n)?.has(column.toLowerCase()))
-          add(column, 'Colonne · ' + n.name, { scope: 'map', id: n.id, column })
+        if (!declared.has(column)) add(column, 'Colonne · ' + n.name, { scope: 'map', id: n.id, column })
     }
   let dependencies = 0
   for (const n of nodes.values()) dependencies += new Set(n.outgoing.map((e) => e.to)).size

@@ -87,10 +87,15 @@ export default function App() {
     setExportOnly(null)
     setDragging(false)
     setBusy(true)
-    function fail(error: string) {
+    function fail(error: string, invalidJson = false) {
       stop()
       setMessage(error)
-      if (file && file.size <= maxSourceBytes && /\.(zip|msapp|json|pa\.yaml)$/i.test(file.name))
+      if (
+        !invalidJson &&
+        file &&
+        file.size <= maxSourceBytes &&
+        /\.(zip|msapp|json|pa\.yaml)$/i.test(file.name)
+      )
         setExportOnly(file)
     }
     active.current = auditTask(

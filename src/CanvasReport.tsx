@@ -59,6 +59,12 @@ export default function CanvasReport({
       <div className="doc-select">
         <AppPicker app={app} apps={apps} change={change} />
         <span>{app.score}/100</span>
+        <button
+          className="link"
+          onClick={() => visit({ scope: 'overview', overview: 'fx', fxApp: app.id }, 'section')}
+        >
+          Power Fx <ArrowRight />
+        </button>
         <button className="link" onClick={impact}>
           <Network />
           Voir l’impact

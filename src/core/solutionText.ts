@@ -3,13 +3,13 @@ import { fileLabel, solutionName } from './solutionName'
 import { safeLabel, fields, isRecord } from './labels'
 import { zipSync } from 'fflate'
 import { parse } from 'yaml'
-import { maxSourceBytes, textBytes, type LlmResult } from './llm'
+import { maxSourceBytes, textBytes, type LlmResult, type ExportChoice } from './llm'
 import { classify, hasCanvasYaml, xmlSections, type Component } from './solutionComponents'
 
 const encoder = new TextEncoder()
 
 // En l'absence de manifeste ou de dossier Workflows, reconnaître les flux isolés.
-function isFlowFile(text: string) {
+export function isFlowFile(text: string) {
   function definition(value: unknown, depth = 0): boolean {
     if (depth > 10) return false
     if (typeof value === 'string') return definition(JSON.parse(value), depth + 1)
@@ -182,14 +182,22 @@ export function solutionExport(
   filename: string,
   name?: string,
   date = new Date(),
+  options: { selection?: string[]; catalog?: Map<string, ExportChoice> } = {},
 ): LlmResult[] {
   const groups = new Map<Component, TextGroup>()
+  const selected = options.selection ? new Set(options.selection) : null
   if (data.length > maxSourceBytes) throw new RangeError()
   let budget = maxSourceBytes
   let remaining = 20_000
   const skippedApps: string[] = []
   function add(group: Component, paths: string[], content: Uint8Array) {
     if (!content.length) return
+    const id = JSON.stringify([group, paths[0]])
+    if (options.catalog) {
+      options.catalog.set(id, { id, group, name: safeLabel(paths[0], 'source') })
+      return
+    }
+    if (selected && !selected.has(id)) return
     if (!groups.has(group)) groups.set(group, new TextGroup())
     groups.get(group)!.add(paths, content)
   }
@@ -262,11 +270,24 @@ export function solutionExport(
         } else store(content, paths, group)
       }
     }
-    if (app && !pending.length) throw new Error('Application sans source lisible.')
+    if (
+      app &&
+      !pending.some(
+        (p) =>
+          decode(p.content).trim() &&
+          /(\.(pa|fx)\.yaml$|(^|\/)(controls|components)\/.*\.json$)/i.test(p.paths.at(-1)!),
+      )
+    ) {
+      if (!parent.length) throw new Error('Application sans source lisible.')
+      skippedApps.push(safeLabel(parent.at(-1)!.split('/').pop()!))
+      return
+    }
     for (const item of pending) store(item.content, item.paths, item.group)
   }
   if (/\.(zip|msapp)$/i.test(filename)) unpack(data, [], /\.msapp$/i.test(filename))
+  else if (/\.json$/i.test(filename) && !isFlowFile(decode(data))) throw new Error('JSON non reconnu')
   else store(data, [filename], /\.pa\.yaml$/i.test(filename) ? 'applications' : 'flux')
+  if (options.catalog) return []
   const result = packageGroups(groups, zipStem(name || fileLabel(filename), date))
   if (skippedApps.length) result[0].skippedApps = skippedApps
   return result
