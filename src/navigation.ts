@@ -15,8 +15,18 @@ export type View = {
   graphKind?: string
   graphQuery?: string
   zoom?: number
+  mapLists?: {
+    usedBy?: boolean
+    uses?: boolean
+    direct?: number
+    indirect?: number
+    outgoing?: number
+  }
   fxApp?: string
+  reviewApp?: string
   fxQuery?: string
+  overviewLists?: Record<string, number>
+  inventoryOpen?: boolean
   sourceKind?: string
   selected?: string
   axis?: Category | ''
@@ -41,6 +51,7 @@ type Entry = {
   expanded: number[]
   inventory: number
   issue?: number
+  link?: number
   table?: [number, number]
   graph?: [number, number]
 }
@@ -57,12 +68,19 @@ export function useView() {
   return controls
 }
 
+const reportLinks = () =>
+  Array.from(
+    document.querySelectorAll<HTMLElement>(
+      '.report :is(.vitem, .field-jump, .tip-actions button, .access-row)',
+    ),
+  )
 const newEntry = (view: View): Entry => ({ view, y: 0, expanded: [], inventory: 0 })
 function capture(entry: Entry) {
   entry.y = window.scrollY
   const issues = Array.from(document.querySelectorAll<HTMLDetailsElement>('.report details.issue'))
   entry.expanded = issues.flatMap((el, i) => (el.open ? [i] : []))
   entry.issue = issues.findIndex((el) => el.contains(document.activeElement))
+  entry.link = reportLinks().findIndex((el) => el === document.activeElement)
   const table = document.querySelector('.report .data-scroll')
   const graph = document.querySelector('.graph-area')
   if (graph) entry.graph = [graph.scrollLeft, graph.scrollTop]
@@ -77,6 +95,8 @@ function restore(entry: Entry) {
   })
   const inventory = document.querySelector('.report .inventory')
   if (inventory) inventory.scrollTop = entry.inventory
+  if (entry.link !== undefined && entry.link >= 0)
+    reportLinks()[entry.link]?.focus({ preventScroll: true })
   if (entry.graph) document.querySelector('.graph-area')?.scrollTo(...entry.graph)
   if (entry.table) document.querySelector('.report .data-scroll')?.scrollTo(...entry.table)
   window.scrollTo(0, entry.y)

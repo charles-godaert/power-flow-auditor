@@ -28,7 +28,14 @@ export interface Link {
   target: Destination
   columns: string[]
 }
-export type SearchItem = { name: string; label: string; target: Destination; keywords: string }
+export type SearchItem = {
+  name: string
+  label: string
+  target: Destination
+  nameKey: string
+  logicalKey?: string
+  keywords: string
+}
 export function normalize(value: string) {
   return value
     .normalize('NFD')
@@ -49,7 +56,16 @@ export function explore(audit: Audit) {
   const nodes = new Map<string, Component>()
   const search: SearchItem[] = []
   function add(name: string, label: string, target: Destination, alias = '') {
-    search.push({ name, label, target, keywords: normalize(name + ' ' + alias + ' ' + label) })
+    const nameKey = normalize(name)
+    const aliasKey = normalize(alias)
+    search.push({
+      name,
+      label,
+      target,
+      nameKey,
+      ...(target.scope === 'data' && aliasKey && { logicalKey: aliasKey }),
+      keywords: nameKey + aliasKey + normalize(label),
+    })
   }
   function node(
     id: string,

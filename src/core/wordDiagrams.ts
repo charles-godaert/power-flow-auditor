@@ -100,11 +100,16 @@ const statuses = new Map([
   ['TimedOut', 'Délai dépassé'],
   ['Skipped', 'Étape ignorée'],
 ])
-function detail(step: Step, numbers: Map<string, number>, parallel: boolean) {
+function detail(step: Step, numbers: Map<string, number>, parallel: boolean, numbered?: string[]) {
   const links = step.after.map(({ id, statuses: when }) => {
     const states = when.map((s) => statuses.get(s) ?? 'État inconnu').join(' ou ')
+    if (numbered) return 'n° ' + numbers.get(id) + (states === 'Succès' ? '' : ' (' + states + ')')
     return step.after.length > 1 ? 'n° ' + numbers.get(id) + ' (' + states + ')' : states
   })
+  if (numbered && links.length) return 'Après ' + links.join(', ')
+  if (numbered && step.parentId)
+    return ['Bloc n° ' + numbers.get(step.parentId), step.branch].filter(Boolean).join(' · ')
+  if (numbered) return 'Déclencheurs ' + numbered.map((id) => 'n° ' + numbers.get(id)).join(', ')
   const dependency = links.length > 1 ? 'Après ' + links.join(', ') : links[0]
   if (parallel && dependency && !step.branch) return dependency
   return [
@@ -116,8 +121,7 @@ function detail(step: Step, numbers: Map<string, number>, parallel: boolean) {
     .join(' · ')
 }
 
-export async function flowDiagram(flow: Flow): Promise<Diagram | undefined> {
-  const numbers = new Map(flow.steps.map((s, i) => [s.id, i + 1]))
+export function flowLayout(flow: Flow) {
   const triggers = flow.steps.filter((s) => s.trigger).map((s) => s.id)
   const nodes = flow.steps
     .filter((step) => !step.invalidAfter)
@@ -135,6 +139,7 @@ export async function flowDiagram(flow: Flow): Promise<Diagram | undefined> {
   // Une branche qui ne tient pas dans la figure ne doit pas produire de lien artificiel.
   const rows: (typeof nodes)[] = []
   const shown = new Map<string, number>()
+  const numbered = new Set<number>()
   while (rows.length < 7) {
     const level = rows.length
     const row = nodes
@@ -145,10 +150,28 @@ export async function flowDiagram(flow: Flow): Promise<Diagram | undefined> {
       )
       .slice(0, 3)
     if (!row.length) break
+    // Aligner chaque branche sur ses prédécesseurs sans modifier les numéros d'inventaire.
+    // Si deux jonctions se croisent forcément, indiquer les numéros au lieu de confondre les traits.
+    const parents = rows.at(-1)
+    if (parents && parents.length > 1 && row.length > 1) {
+      const positions = (node: (typeof row)[number]) =>
+        parents.flatMap(({ step }, i) => (node.from.includes(step.id) ? [i] : []))
+      row.sort(
+        (a, b) => positions(a)[0] - positions(b)[0] || positions(a).at(-1)! - positions(b).at(-1)!,
+      )
+      if (row.some((node, i) => i > 0 && positions(row[i - 1]).at(-1)! > positions(node)[0]))
+        numbered.add(level)
+    }
     for (const { step } of row) shown.set(step.id, level)
     rows.push(row)
   }
+  return { rows, shown, nodes, numbered }
+}
+
+export async function flowDiagram(flow: Flow): Promise<Diagram | undefined> {
+  const { rows, shown, nodes, numbered } = flowLayout(flow)
   if (!rows.length) return
+  const numbers = new Map(flow.steps.map((s, i) => [s.id, i + 1]))
   const gap = 18
   const h = Math.min(47, Math.floor((350 - 10 + gap) / rows.length) - gap)
   const height = 10 + rows.length * (h + gap) - gap
@@ -162,6 +185,7 @@ export async function flowDiagram(flow: Flow): Promise<Diagram | undefined> {
       : ''
   if (nodes.length < flow.steps.length) caption += 'Les étapes aux dépendances invalides sont omises. '
   caption += 'Les numéros renvoient à l’inventaire.'
+  if (numbered.size) caption += ' Les numéros des prérequis remplacent les flèches qui se croiseraient.'
   if (nodes.some(({ step }) => shown.has(step.id) && step.parentId && !step.after.length))
     caption +=
       ' Les pointillés indiquent l’entrée dans un bloc. Une flèche pleine issue du bloc suppose sa fin.'
@@ -186,7 +210,8 @@ export async function flowDiagram(flow: Flow): Promise<Diagram | undefined> {
             : ((index + 0.5) * width) / row.length
         centers.set(step.id, center)
         const entry = !!step.parentId && !step.after.length
-        for (const id of previous) d.arrow(centers.get(id)!, y - gap, center, y, entry)
+        if (!numbered.has(level))
+          for (const id of previous) d.arrow(centers.get(id)!, y - gap, center, y, entry)
         const x = center - w / 2
         const mid = y + h / 2
         const color = step.trigger ? white : entry ? teal : blue
@@ -206,7 +231,7 @@ export async function flowDiagram(flow: Flow): Promise<Diagram | undefined> {
           true,
         )
         d.text(
-          detail(step, numbers, row.length > 1),
+          detail(step, numbers, row.length > 1, numbered.has(level) ? from : undefined),
           x + offset,
           mid + 8,
           w - offset - 7,

@@ -343,7 +343,9 @@ export default function Report({ currentVersion, file, reset, rules }: Props) {
           <DependencyMap
             explorer={explorer}
             target={target}
-            remember={(target) => visit({ scope: 'map', target, graph: false })}
+            remember={(target) =>
+              visit({ ...view, scope: 'map', target, graph: false, mapLists: undefined })
+            }
             go={go}
           />
         ) : scope === 'data' ? (

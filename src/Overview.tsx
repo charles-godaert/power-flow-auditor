@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import {
   ArrowUpRight,
   FileText,
@@ -28,10 +27,19 @@ import { useView, type View } from './navigation'
 import { download } from './catalog'
 import { levels } from './catalog'
 
-function Rows({ items, empty, step = 5 }: { items: Entry[]; empty: string; step?: number }) {
-  const { go } = useView()
-  const [count, set] = useState(step)
-  const n = Math.max(step, count)
+function Rows({
+  items,
+  empty,
+  step = 5,
+  listId,
+}: {
+  items: Entry[]
+  empty: string
+  step?: number
+  listId?: string
+}) {
+  const { view, edit, go } = useView()
+  const n = listId ? (view.overviewLists?.[listId] ?? step) : step
   return (
     <>
       {!items.length && <p className="subtle">{empty}</p>}
@@ -49,8 +57,11 @@ function Rows({ items, empty, step = 5 }: { items: Entry[]; empty: string; step?
           <ArrowUpRight size={16} />
         </button>
       ))}
-      {items.length > n && (
-        <button className="link" onClick={() => set(n + 20)}>
+      {listId && items.length > n && (
+        <button
+          className="link"
+          onClick={() => edit({ overviewLists: { ...view.overviewLists, [listId]: n + 20 } })}
+        >
           Afficher la suite · {items.length - n}
         </button>
       )}
@@ -74,7 +85,7 @@ function Block({
         <Icon size={18} />
         {title} <small>{items.length}</small>
       </h3>
-      <Rows items={items} empty={empty} />
+      <Rows listId={title} items={items} empty={empty} />
     </section>
   )
 }
@@ -119,13 +130,29 @@ export default function Overview({
       target: n.target ?? { scope: 'map' as const, id: n.id },
     }))
   const overview = (overview: View['overview']) =>
-    visit({ ...view, overview, limit: undefined, recipe: false })
+    visit({ ...view, overview, reviewApp: undefined, limit: undefined, recipe: false })
+  const app = tab === 'fx' ? fxApp : view.reviewApp
+  const inApp = (e: Entry) =>
+    (e.target.scope === 'apps' || e.target.scope === 'data') && e.target.id === app
+  const review = app
+    ? {
+        ...info,
+        unused: info.unused.filter(inApp),
+        fixed: info.fixed.filter(inApp),
+        unresolved: info.unresolved.filter(inApp),
+        delegation: info.delegation.filter(inApp),
+        duplicates: info.duplicates.filter((g) => inApp(g.occurrences[0])),
+      }
+    : info
+  const openReview = (key: 'duplicates' | 'delegation') =>
+    visit({ ...view, overview: 'review', review: key, reviewApp: fxApp, limit: undefined })
+  const totals = tab === 'review' ? review : info
   const reviewCount =
-    info.unused.length +
-    info.fixed.length +
-    info.unresolved.length +
-    info.delegation.length +
-    info.duplicates.length
+    totals.unused.length +
+    totals.fixed.length +
+    totals.unresolved.length +
+    totals.delegation.length +
+    totals.duplicates.length
   return (
     <section className="card overview-panel">
       <div className="vrow">
@@ -206,6 +233,7 @@ export default function Overview({
                 </button>
               </div>
               <Rows
+                listId={picked}
                 items={inventory.filter((r) => r.detail.startsWith(picked))}
                 step={15}
                 empty="Aucune source"
@@ -230,9 +258,16 @@ export default function Overview({
             <Block title="Connecteurs" icon={Plug} items={info.connectors} />
             <Block title="Variables et paramètres" icon={SlidersHorizontal} items={info.variables} />
           </div>
-          <details>
-            <summary>Inventaire complet · {inventory.length}</summary>
-            <Rows step={25} items={inventory} empty="Aucun composant" />
+          <details open={!!view.inventoryOpen}>
+            <summary
+              onClick={(e) => {
+                e.preventDefault()
+                edit({ inventoryOpen: !view.inventoryOpen })
+              }}
+            >
+              Inventaire complet · {inventory.length}
+            </summary>
+            <Rows listId="inventory" step={25} items={inventory} empty="Aucun composant" />
           </details>
         </>
       )}
@@ -241,20 +276,14 @@ export default function Overview({
           <div className="vrow">
             <h2>Explorateur Power Fx</h2>
             <div className="vtools">
-              {!!info.duplicates.length && (
-                <button
-                  className="chip"
-                  onClick={() => visit({ scope: 'overview', overview: 'review', review: 'duplicates' })}
-                >
-                  Formules répétées · {info.duplicates.length}
+              {!!review.duplicates.length && (
+                <button className="chip" onClick={() => openReview('duplicates')}>
+                  Formules répétées · {review.duplicates.length}
                 </button>
               )}
-              {!!info.delegation.length && (
-                <button
-                  className="chip"
-                  onClick={() => visit({ scope: 'overview', overview: 'review', review: 'delegation' })}
-                >
-                  Délégation · {info.delegation.length}
+              {!!review.delegation.length && (
+                <button className="chip" onClick={() => openReview('delegation')}>
+                  Délégation · {review.delegation.length}
                 </button>
               )}
             </div>
@@ -306,7 +335,19 @@ export default function Overview({
           )}
         </>
       )}
-      {tab === 'review' && <Review info={info} hasApps={!!audit.apps?.length} />}
+      {tab === 'review' && (
+        <>
+          {view.reviewApp && (
+            <div className="vrow">
+              <strong>Application · {audit.apps?.find((a) => a.id === view.reviewApp)?.name}</strong>
+              <button className="link" onClick={() => edit({ reviewApp: undefined, limit: 10 })}>
+                Voir toute la solution
+              </button>
+            </div>
+          )}
+          <Review info={review} hasApps={!!audit.apps?.length} />
+        </>
+      )}
       {tab === 'deploy' && view.recipe && (
         <>
           <button className="link" onClick={() => visit({ ...view, recipe: false })}>
@@ -437,7 +478,11 @@ function Review({ info, hasApps }: { info: Insights; hasApps: boolean }) {
                         </strong>
                         {group.preview && <code>{group.preview}</code>}
                         <p className="subtle">{group.detail}</p>
-                        <Rows step={5} items={group.occurrences} empty="" />
+                        <Rows
+                          listId={'reuse-' + (view.reviewApp ?? '') + '-' + i}
+                          items={group.occurrences}
+                          empty=""
+                        />
                       </section>
                     ))
                   ) : (

@@ -1,5 +1,21 @@
 # Journal des versions · Changelog
 
+## [v1.6.0](https://github.com/charles-godaert/power-flow-auditor/releases/tag/v1.6.0) — 2026-12-29
+
+### Français
+
+- **Navigation** — Retrouvez la ligne consultée après un retour et les listes dépliées dans la synthèse ou la carte. La documentation s’adapte aux petits écrans et la recherche privilégie les noms exacts.
+- **Comparaison** — Filtrez chaque constat par règle ou emplacement et ouvrez un nouveau constat dans le rapport actuel.
+- **Power Fx** — Les raccourcis de revue respectent le filtre d’application. L’analyse distingue les écritures sur une source des affectations locales et reconnaît davantage de colonnes qualifiées et de variables de contexte.
+- **Documentation et recette** — Les déclencheurs qui surveillent un événement sont distingués des actions et des exécutions planifiées. Les tableaux Word séparent les champs lus et écrits par source. Les schémas précisent les prérequis lorsque les branches se croisent.
+
+### English
+
+- **Navigation** — Return to the selected item and keep expanded lists in the summary and dependency map. Documentation adapts to narrow screens and search prioritizes exact names.
+- **Comparison** — Filter individual findings by rule or location and open a new finding in the current report.
+- **Power Fx** — Review shortcuts respect the selected app. Analysis distinguishes writes to a data source from local assignments and recognizes more qualified columns and context variables.
+- **Documentation and acceptance tests** — Event triggers are distinguished from actions and scheduled runs. Word tables separate fields read and written by source. Diagrams label prerequisites where branches would cross.
+
 ## [v1.5.0](https://github.com/charles-godaert/power-flow-auditor/releases/tag/v1.5.0) — 2026-12-29
 
 ### Français

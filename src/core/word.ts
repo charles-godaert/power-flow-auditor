@@ -6,6 +6,7 @@ import { dataGroups } from './dataverse'
 import { originLabels } from './columns'
 import { optimizationTitles, type Flow, type CanvasApp, type DataSource } from './model'
 import { condition, priorities, severities } from './documentation'
+import { triggerTiming } from './trigger'
 import { Docx } from './docx'
 import { architectureDiagram, canvasDiagram, flowDiagram, type Diagram } from './wordDiagrams'
 
@@ -80,7 +81,7 @@ function application(doc: Docx, app: CanvasApp) {
   )
   if (controls.length) {
     doc.heading('Contrôles', 3)
-    doc.table(['Contrôle', 'Type', 'Élément parent', 'Formules'], [32, 26, 28, 14], controls)
+    doc.table(['Contrôle', 'Type', 'Écran ou composant', 'Formules'], [32, 26, 28, 14], controls)
   }
   const usages = [...app.sources, ...app.collections].flatMap((s) =>
     s.usages.map((u) => [lines(sourceLabel(s), u.mode), locationName(u), u.columns?.join(', ') ?? '']),
@@ -93,34 +94,38 @@ function application(doc: Docx, app: CanvasApp) {
 
 function workflow(doc: Docx, flow: Flow, context: WordContext) {
   const ids = new Map(flow.steps.map((s, i) => [s.id, String(i + 1)]))
-  const fields = new Map<string, string[]>()
+  // Une écriture peut lire plusieurs sources, y compris d’autres colonnes de sa propre table.
+  const accesses = new Map<string, Map<string, { label: string; columns: Set<string> }>>()
   for (const l of context.explorer.nodes.get(flow.id)!.outgoing) {
-    if (l.to.kind !== 'Données' || !l.columns.length || l.target.scope !== 'flows' || !l.target.stepId)
-      continue
+    if (l.to.kind !== 'Données' || l.target.scope !== 'flows' || !l.target.stepId) continue
     const id = l.target.stepId
-    const list = fields.get(id) ?? []
-    for (const column of l.columns) list.push(column)
-    fields.set(id, list)
+    const key = l.action + '/' + l.to.id
+    if (!accesses.has(id)) accesses.set(id, new Map())
+    const groups = accesses.get(id)!
+    if (!groups.has(key))
+      groups.set(key, { label: join(l.action, sourceLabel(l.to)), columns: new Set() })
+    const access = groups.get(key)!
+    for (const column of l.columns) access.columns.add(column)
   }
   const rows = flow.steps.map((s, i) => {
     const after = s.after
       .map((edge) => 'n° ' + ids.get(edge.id) + ' · ' + condition(edge.statuses))
       .join('\n')
     const block = s.parentId ? join('Bloc n° ' + ids.get(s.parentId), s.branch) : ''
-    const interval = s.trigger
-      ? context.snapshot.revisions[flow.id + '/' + s.id]?.find(
-          (r) => r.name === 'Récurrence · Intervalle',
-        )?.preview
-      : undefined
-    const action = s.table ? join(s.table.mode, sourceLabel(s.table)) : s.connector
+    const timing = triggerTiming(s, context.snapshot.revisions[flow.id + '/' + s.id])
+    const sources = Array.from(accesses.get(s.id)?.values() ?? [], ({ label, columns }) =>
+      join(label, [...columns].join(', ')),
+    )
     return [
       String(i + 1),
       lines(s.name, join(s.trigger ? 'Déclencheur' : '', s.type)),
       lines(
-        action,
+        s.table ? undefined : s.connector,
         s.operation,
-        unique(fields.get(s.id) ?? []),
-        interval ? 'Intervalle de ' + interval : '',
+        ...sources,
+        timing?.interval
+          ? (timing.periodic ? 'Intervalle de ' : 'Fréquence de vérification · ') + timing.interval
+          : '',
       ),
       lines(
         block,
@@ -366,7 +371,10 @@ export async function documentationWord(context: WordContext, signal?: AbortSign
   if (sources.length || additional.length) {
     doc.chapter('Dictionnaire de données', 'Schémas et relations')
     doc.text(
-      'Les types déduits et les origines estimées reposent sur les usages visibles. Un champ absent peut être utilisé de façon dynamique.',
+      'Les types déduits et les origines estimées reposent sur les usages visibles. Un champ absent peut être utilisé de façon dynamique.' +
+        (apps.some((a) => a.collections.length)
+          ? ' Le total des sources en couverture exclut les collections locales.'
+          : ''),
     )
     for (const item of sources) dictionary(doc, item.source, item.group)
     if (additional.length) {

@@ -26,8 +26,20 @@ export function DiagramView({
 
   const [graph, setGraph] = useState<{ url: string; svg: string; width: number } | null>(null)
   const [error, setError] = useState(false)
-  const [scale, zoom] = useState(100)
+  const [fit, setFit] = useState(100)
+  const [manual, zoom] = useState<number>()
+  const scale = manual ?? fit
   const frame = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const element = frame.current
+    if (!app || !element || !graph) return
+    const observer = new ResizeObserver(([entry]) => {
+      const percent = Math.floor((100 * entry.contentRect.width) / graph.width)
+      setFit(Math.max(25, Math.min(100, percent)))
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [app, graph])
   useEffect(() => {
     let released = false,
       url = ''
@@ -36,10 +48,8 @@ export function DiagramView({
       .then((output) => {
         if (released) return
         url = URL.createObjectURL(new Blob([output.svg], { type: 'image/svg+xml' }))
-        if (app && frame.current) {
-          const available = frame.current.clientWidth - 44
-          zoom(Math.max(25, Math.min(100, Math.floor((100 * available) / output.width))))
-        }
+        zoom(undefined)
+        setError(false)
         setGraph({ ...output, url })
       })
       .catch(() => {
