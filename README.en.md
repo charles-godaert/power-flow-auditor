@@ -16,10 +16,18 @@ Mixed solutions open in **Vue d’ensemble** (Overview). For standalone files, o
 
 - **Synthèse** lists priority findings, connectors, variables and frequently used components. Select a SharePoint or Dataverse total to browse the sources. Totals include sources referenced only by flows, whose schemas may be unavailable.
 - **Power Fx** searches functions, variables, properties and controls. Select a match to open its location. Previews are abbreviated and hide string literals.
-- **À vérifier** flags hardcoded values, unresolved calls, screens with no detected incoming navigation, variables or collections without detected reads and potentially unused sources. Check for dynamic or external references before deleting anything.
+- **À vérifier** groups missing and ambiguous references, delegation risks, repeated formulas, hardcoded values and potentially unused items. Expand a category and select a result to inspect its location. These suggestions do not change scores.
 - **Mise en production** provides manual checks tailored to the report. Check completed items and select **Documentation fonctionnelle** to download a Markdown guide including progress, screens, steps, sources and interactions. Progress is kept in memory for the current audit. No deployment occurs.
 
 ![Demo solution overview](docs/synthese.png)
+
+### Review references and improve Power Fx
+
+- **Références à vérifier** locates missing steps in `runAfter` and expressions such as `outputs('Step')`, unresolved direct `Navigate` destinations and calls to missing or ambiguous flows. Check export completeness and external dependencies first. The analyzer can miss dynamic references.
+- **Risques de délégation** flags operations that may miss rows on identified SharePoint or Dataverse sources. The demo copies Clients with `ClearCollect`. Checks depend on connector and schema metadata. Confirm in Power Apps Studio with data beyond the app’s row limit.
+- **Formules répétées** groups nontrivial expressions appearing at least twice in one app. Matching ignores whitespace and comments but distinguishes literals. Consider a named formula in `App.Formulas` for shared calculations or a component with inputs and events for control-specific behavior. The demo shares a background color expression between two buttons.
+
+Interpolated strings are masked as a whole, so expressions inside them may escape detection. The **Power Fx** view also links to delegation and reuse suggestions when available. The functional guide lists locations and recommendations without copying formulas.
 
 ## Audit Power Automate flows
 
@@ -75,12 +83,13 @@ In **Dépendances → Vue graphique**, pan or zoom to follow links from each com
 
 ![Interactive dependency graph](docs/graphe.png)
 
-Open the current version and select **Comparer → Choisir la version précédente**. Two views separate changes in the solution from changes in the audit.
+Open the current version and select **Comparer → Choisir la version précédente**. Three views help you prepare for validation.
 
 - **Composants** (Components) lists additions, edits and removals, even when scores stay the same. Filter by type and expand a component to see **Avant** (Before) and **Après** (After). Select a linked step, control or column to open it in the current report.
 - **Constats** (Findings) shows new and missing findings and score changes. Removing a component can also make a finding disappear.
+- **Recette** (Acceptance tests) generates test scenarios for functional changes. Score and metadata changes alone do not generate scenarios.
 
-Search by step or property, filter by category and hide technical changes to metadata or column origins. The **Markdown** and **JSON** comparison reports include all changes in both views regardless of filters. Dataverse XML properties take precedence over cached Power Apps metadata. Identified SharePoint sites use local numbers to distinguish them without revealing their URLs.
+Search by step or property, filter by category and hide technical changes to metadata or column origins. The **Markdown** and **JSON** comparison reports include all component and finding changes regardless of filters. The test plan has separate downloads. Dataverse XML properties take precedence over cached Power Apps metadata. Identified SharePoint sites use local numbers to distinguish them without revealing their URLs.
 
 Try **Essayer la démo → Comparer → Essayer avec une version d’exemple** without uploading a file. The flow now runs every hour instead of every four hours. The app gallery now shows only unprocessed requests.
 
@@ -88,15 +97,34 @@ Try **Essayer la démo → Comparer → Essayer avec une version d’exemple** w
 
 The comparison covers definitions available in the exports, including data schemas and environment variable definitions. It excludes business records. Expression previews are abbreviated and hide string literals and variable values. The auditor matches names or identifiers. Renames and partial imports may appear as removals.
 
+## Prepare an acceptance test plan
+
+For one file, use **Vue d’ensemble → Mise en production → Ouvrir le cahier de recette**. For a plan based on changes, select a previous file under **Comparer**, then open **Recette**. The plans have separate results.
+
+1. Search scenarios or filter by status. High priorities come first. Follow a link to inspect the corresponding component in the report.
+2. Use fictional data in a test environment and compare the actual outcome with the suggested result. Adapt the scenarios to your business rules. The auditor never runs a flow or formula.
+3. Record each status and optional comment. **Excel** and **Markdown** export the entire plan, including filtered scenarios and comments. Review it before sharing.
+
+Progress stays in memory during navigation. Starting a new audit or reloading the page clears both plans. Successfully replacing the previous file resets only the comparison plan. A failed import keeps the current comparison.
+
+![Demo acceptance test plan with two recorded outcomes and a comment](docs/recette.png)
+
 ## Prepare files for Copilot or another LLM
 
 **Exporter → Export LLM** downloads all sources immediately. Choose **Choisir les composants du ZIP** for a custom archive. Select files by category. Each MSAPP is grouped and a source file may contain several definitions. Check the contents before sending. Standalone JSON documents without a flow definition are rejected.
+
+In **Choisir les composants du ZIP**, two optional settings reduce identifying information.
+
+- **Masquer les valeurs sensibles** masks paths, configuration values, string literals and selected identifiers. XML is reduced to tags. Unsupported content is marked as omitted.
+- **Masquer aussi les noms métier** replaces recognized business names with consistent aliases for this export. The mapping is kept in memory during conversion. Masked archives use `solution-LLM-masque-YYYY-MM-DD.zip`.
+
+Masking removes context and cannot guarantee anonymity. Check every TXT before sharing. Filtering the file list preserves selections outside the filter. The direct **Export LLM** action remains unmasked.
 
 ![Export menu with the three formats and their uses](docs/exports.png)
 
 1. Under **Exporter**, select **Export LLM** to start the download immediately. If the audit exceeds its limits, you can still export the source under the error message.
 2. Extract the ZIP. Its filename uses the report title and the local download date, for example `solution-LLM-Commandes-clients-2026-12-29.zip`. Each TXT groups one component type. Empty categories are omitted.
-3. **Review the files before sharing.** Formulas, parameters and any embedded secrets remain visible. Attach only the TXT files needed for your question. The app sends nothing to the LLM.
+3. **Review the files before sharing.** Without masking, formulas, parameters and any embedded secrets remain visible. Attach only the TXT files needed for your question. The app sends nothing to the LLM.
 
 | File                          | Contents                                                                                           |
 | ----------------------------- | -------------------------------------------------------------------------------------------------- |
@@ -114,6 +142,8 @@ For each `.msapp`, the export prioritizes [Power Apps sources in Src](https://le
 The export accepts up to 128 MiB of input, 10,000 entries per archive, 20,000 entries overall and 128 MiB of selected decompressed files including embedded apps. Audit limits are separate.
 
 ### Export just the schema
+
+Choose **Masquer les noms dans le TXT** for aliases covering app, source, column and relationship target names in `schema-llm-masque.txt`. The `Schema_` aliases belong to this file and are independent of the ZIP’s `Ref_` numbering.
 
 Under **Données**, select an app, choose which column origins to include and click **Exporter le schéma LLM**. The resulting `schema-llm.txt` covers all sources in the selected app, regardless of search terms or an open sample. It lists logical names, labels, types, keys, required fields, relationships and origins. For example, the demo’s `pfa_referent` is a custom lookup to `contact`.
 
@@ -138,7 +168,7 @@ The auditor inspects static definitions. It never runs flows or Power Fx formula
 
 You need a connection for the first visit. The production service worker caches only the site’s assets. Once the cache is ready, you can reopen the app and generate diagrams offline. Updates take effect once you close all tabs running the previous version. Private browsing or storage restrictions may disable the cache.
 
-The browser passes your file to a local Web Worker. It checks limits, reads the definitions and returns a reduced data model to the interface. The Markdown and JSON reports omit raw inputs, expressions and request URLs. **Export LLM** reads the original file and preserves those values. Labels, action paths, control names, table names and column names may still be sensitive. **Review each export before sharing it.**
+The browser passes your file to a local Web Worker. It checks limits, reads the definitions and returns a reduced data model to the interface. The Markdown and JSON reports omit raw inputs, expressions and request URLs. **Export LLM** reads the original file and preserves those values by default. Labels, action paths, control names, table names and column names may still be sensitive. **Review each export before sharing it.**
 
 The app does not save the report. Select **Nouvel audit** (New audit) to leave the current report. Only your downloads, cached site assets and theme preference persist. As with any static website, the initial page load sends requests to the hosting provider.
 
@@ -184,6 +214,8 @@ The app uses React, TypeScript, Vite, fflate, YAML and Mermaid. The [GitHub Acti
 See the [contribution guide](CONTRIBUTING.md#english) to report an issue, propose a rule or test a change. Use fictional data. Never attach a business export to a public issue.
 
 ## References and license
+
+See Microsoft’s guides on delegation for [SharePoint](https://learn.microsoft.com/en-us/power-apps/maker/canvas-apps/connections/connection-sharepoint-online) and [Dataverse](https://learn.microsoft.com/en-us/power-apps/maker/canvas-apps/connections/connection-common-data-service), [named formulas](https://learn.microsoft.com/en-us/power-platform/power-fx/reference/object-app) and [component properties](https://learn.microsoft.com/en-us/power-apps/maker/canvas-apps/component-properties).
 
 The checks draw on Microsoft’s guidance on [error handling](https://learn.microsoft.com/en-us/power-automate/guidance/coding-guidelines/error-handling) and [protecting flow data](https://learn.microsoft.com/en-us/power-automate/guidance/coding-guidelines/use-secure-inputs-outputs-triggers).
 

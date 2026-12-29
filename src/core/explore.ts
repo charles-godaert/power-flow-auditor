@@ -81,6 +81,13 @@ export function explore(audit: Audit) {
     index.set(key, list)
   }
   const one = (list?: Component[]) => (list?.length === 1 ? list[0] : undefined)
+  function calledFlow(name: string, prefix: 'run/' | 'child/') {
+    const matches = byFlow.get(normalize(name))
+    return (
+      one(matches) ??
+      node(prefix + name, name, 'Flux', matches?.length ? 'Appel ambigu' : 'Appel non résolu')
+    )
+  }
   function link(
     from: Component,
     to: Component,
@@ -178,9 +185,7 @@ export function explore(audit: Audit) {
         link(from, to, locationName(u), u.mode, { ...target, location: u }, keys(to, u.columns))
     }
     for (const call of a.calls ?? []) {
-      const to =
-        one(byFlow.get(normalize(call.name))) ??
-        node('run/' + call.name, call.name, 'Flux', 'Appel non résolu')
+      const to = calledFlow(call.name, 'run/')
       link(from, to, locationName(call), 'Appel', { ...target, location: call })
     }
   }
@@ -237,9 +242,7 @@ export function explore(audit: Audit) {
         link(from, to, path, step.operation || 'Appel', target)
       }
       if (step.child) {
-        const to =
-          one(byFlow.get(normalize(step.child))) ??
-          node('child/' + step.child, step.child, 'Flux', 'Appel non résolu')
+        const to = calledFlow(step.child, 'child/')
         link(from, to, path, 'Flux enfant', target)
       }
       for (const v of step.variables ?? []) {

@@ -1,4 +1,6 @@
+import type { CanvasApp } from './model'
 import { fields, isRecord, safeLabel, sensitiveKey, type Fields } from './labels'
+import type { DelegationRisk } from './delegation'
 
 // Empreintes locales de comparaison uniquement, hors des rapports et des exports.
 // Normaliser l'ordre des clés pour ignorer les reformattages JSON.
@@ -9,6 +11,10 @@ export type FieldRevision = {
   literals?: string[]
   names?: string[]
   assignments?: string[]
+  unresolved?: string[]
+  missingActions?: { stepId: string; name: string }[]
+  reuse?: { stamp: string; local: boolean }
+  delegation?: DelegationRisk[]
 }
 // Les valeurs ne sortent pas du worker. Seule leur nature sert à la revue de migration.
 export function literalKinds(value: unknown) {
@@ -37,6 +43,22 @@ export function literalKinds(value: unknown) {
   return [...types]
 }
 export type Revisions = Record<string, FieldRevision[]>
+
+// Les propriétés des écrans et de leurs contrôles ont les mêmes clés dans tous les parcours.
+export function* appFields(app: CanvasApp, revisions: Revisions) {
+  for (const [i, page] of app.pages.entries())
+    for (const [j, control] of [{ name: '', type: page.kind }, ...page.controls].entries()) {
+      const key = app.id + '/' + i + '/' + (j ? j - 1 : 'root')
+      for (const field of revisions[key] ?? [])
+        yield {
+          field,
+          page,
+          control,
+          location: { page: page.name, control: control.name, property: field.name },
+        }
+    }
+}
+
 export function revision(value: unknown) {
   const text = JSON.stringify(value, (_, v) =>
     v && typeof v === 'object' && !Array.isArray(v)

@@ -31,6 +31,7 @@ import { explore, findingTarget, type Destination } from './core/explore'
 import type { Snapshot } from './core/compare'
 import { GlobalSearch, DependencyMap, type Navigate } from './Explore'
 import Comparison from './Comparison'
+import { useRecipe } from './Recipe'
 import { Navigation, useReportNavigation, useView, type Tab } from './navigation'
 import ReportBar from './ReportBar'
 import Overview from './Overview'
@@ -170,6 +171,7 @@ export default function Report({ currentVersion, file, reset, rules }: Props) {
   const groups = dataGroups(audit)
   const { flows, apps = [] } = audit
   const info = useMemo(() => insights(currentVersion, explorer), [currentVersion, explorer])
+  const run = useRecipe()
   const [checked, check] = useState<number[]>([])
   const mixed =
     Number(!!apps.length) +
@@ -219,6 +221,7 @@ export default function Report({ currentVersion, file, reset, rules }: Props) {
   )
   const flow = flows.find((f) => f.id === selected) ?? flows[0]
   function contextName() {
+    if (scope === 'overview' && view.overview === 'deploy' && view.recipe) return 'Cahier de recette'
     if (scope === 'overview')
       return { summary: 'Synthèse', fx: 'Power Fx', review: 'À vérifier', deploy: 'Mise en production' }[
         view.overview ?? 'summary'
@@ -330,6 +333,7 @@ export default function Report({ currentVersion, file, reset, rules }: Props) {
             snapshot={currentVersion}
             info={info}
             explorer={explorer}
+            run={run}
             checked={checked}
             check={check}
           />

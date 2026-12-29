@@ -11,11 +11,37 @@ function literal(value: unknown) {
 }
 
 export type ColumnRead = { step: string; column: string; fromLoop?: boolean }
+
+// Les appels dans une chaîne littérale, dans du texte libre ou après @@ ne sont
+// pas exécutés. Ne conserver que les libellés de cibles statiques.
+function actionNames(text: string, names: Set<string>) {
+  const start = /@@|@\{|^@(?=[a-z]\w*\s*\()/gi
+  const token =
+    /'(?:''|[^'])*(?:'|$)|\}|\b(?:body|outputs|actions|items|result|iterationIndexes)\s*\(\s*'((?:''|[^']){1,200})'\s*\)/gi
+  let marker
+  while (names.size < 100 && (marker = start.exec(text))) {
+    if (marker[0] === '@@') continue
+    token.lastIndex = start.lastIndex
+    let match
+    while ((match = token.exec(text))) {
+      if (match[0] === '}') break
+      if (match[1]) {
+        const label = literal(match[1].replaceAll("''", "'"))
+        if (label && label.length <= 120) names.add(label)
+        if (names.size >= 100) return
+      }
+    }
+    if (!match || marker[0] === '@') break
+    start.lastIndex = token.lastIndex
+  }
+}
+
 export function references(
   step: Step,
   action: Fields,
   reads: Map<Step, ColumnRead[]>,
   loops: Map<string, string>,
+  names?: Set<string>,
 ) {
   if (/^foreach$/i.test(step.type)) {
     const loop = /^@\{?(?:outputs|body)\(\s*'([^']{1,200})'\s*\)/i.exec(str(action.foreach))
@@ -72,9 +98,10 @@ export function references(
   if (child && /^workflow$/i.test(step.type)) step.child = child
   const variables = new Set<string>()
   function visit(v: unknown, depth = 0) {
-    if (depth > 32 || variables.size >= 100) return
+    if (depth > 32) return
     if (typeof v === 'string' && v.includes('@')) {
       if (v.startsWith('@') || v.includes('@{')) {
+        if (names) actionNames(v, names)
         for (const [, loop, field] of v.matchAll(
           /\b(?:items\(\s*'([^']{1,200})'\s*\)|item\(\))\??\['([\w]{1,200})'\]/gi,
         )) {
@@ -98,9 +125,9 @@ export function references(
         }
       }
       for (const [, key] of v.matchAll(/\bparameters\(\s*'([^']{1,200})'\s*\)/gi)) {
+        if (variables.size >= 100) break
         const name = literal(/\(([\w]+)\)$/.exec(key)?.[1] ?? key)
         if (name && !key.startsWith('$')) variables.add(name)
-        if (variables.size >= 100) break
       }
     } else if (v && typeof v === 'object') for (const item of Object.values(v)) visit(item, depth + 1)
   }

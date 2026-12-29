@@ -41,7 +41,7 @@ describe('Applications canevas', () => {
     expect(audited).toMatchObject({
       name: 'Suivi des demandes',
       score: 91,
-      formulas: 7,
+      formulas: 9,
       scores: { quality: 96, performance: 84, reliability: 84, security: 100 },
     })
     expect(audited.pages[1]).toMatchObject({ name: 'Accueil', destinations: ['FicheClient'] })

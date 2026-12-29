@@ -1,3 +1,6 @@
+import { appFields } from './revisions'
+import { brokenReferences } from './brokenReferences'
+import { formulaReview } from './formulaReview'
 import type { Snapshot } from './compare'
 import { dataGroups } from './dataverse'
 import { type Explorer, type Destination, findingTarget, normalize, locationName } from './explore'
@@ -5,7 +8,8 @@ import { md } from './documentation'
 
 export type Entry = { name: string; detail: string; target: Destination }
 export type Formula = Entry & { app: string; keywords: string; preview?: string }
-export function insights({ audit, revisions }: Snapshot, explorer: Explorer) {
+export function insights(snapshot: Snapshot, explorer: Explorer) {
+  const { audit, revisions } = snapshot
   const formulas: Formula[] = [],
     unused: Entry[] = [],
     fixed: Entry[] = []
@@ -15,29 +19,23 @@ export function insights({ audit, revisions }: Snapshot, explorer: Explorer) {
     const reads = new Set<string>()
     const assigned = new Map<string, Entry>()
     const first = app.pages.find((p) => p.kind === 'Écran')
-    for (const [i, page] of app.pages.entries()) {
-      for (const [j, control] of [{ name: '' }, ...page.controls].entries()) {
-        const key = app.id + '/' + i + '/' + (j === 0 ? 'root' : j - 1)
-        for (const field of revisions[key] ?? []) {
-          const location = { page: page.name, control: control.name, property: field.name }
-          const target: Destination = { scope: 'apps', id: app.id, location }
-          const name = locationName(location)
-          const words = [...(field.names ?? []), ...(field.assignments ?? [])]
-          formulas.push({
-            name,
-            detail: app.name,
-            target,
-            app: app.id,
-            preview: field.preview,
-            keywords: normalize([name, field.preview, ...words].join(' ')),
-          })
-          for (const symbol of field.names ?? []) reads.add(symbol.toLowerCase())
-          for (const symbol of field.assignments ?? [])
-            assigned.set(symbol.toLowerCase(), { name: symbol, detail: app.name + ' · ' + name, target })
-          if (field.literals?.length)
-            fixed.push({ name, detail: app.name + ' · ' + field.literals.join(', '), target })
-        }
-      }
+    for (const { field, location } of appFields(app, revisions)) {
+      const target: Destination = { scope: 'apps', id: app.id, location }
+      const name = locationName(location)
+      const words = [...(field.names ?? []), ...(field.assignments ?? [])]
+      formulas.push({
+        name,
+        detail: app.name,
+        target,
+        app: app.id,
+        preview: field.preview,
+        keywords: normalize([name, field.preview, ...words].join(' ')),
+      })
+      for (const symbol of field.names ?? []) reads.add(symbol.toLowerCase())
+      for (const symbol of field.assignments ?? [])
+        assigned.set(symbol.toLowerCase(), { name: symbol, detail: app.name + ' · ' + name, target })
+      if (field.literals?.length)
+        fixed.push({ name, detail: app.name + ' · ' + field.literals.join(', '), target })
     }
     for (const page of app.pages)
       if (page.kind === 'Écran' && page !== first && !reads.has(page.name.toLowerCase()))
@@ -122,13 +120,8 @@ export function insights({ audit, revisions }: Snapshot, explorer: Explorer) {
       detail: n.subtitle + ' · ' + n.incoming.length + (n.incoming.length === 1 ? ' usage' : ' usages'),
       target: { scope: 'map' as const, id: n.id },
     }))
-  const unresolved = nodes
-    .filter((n) => n.subtitle === 'Appel non résolu')
-    .map((n) => ({
-      name: n.name,
-      detail: 'Flux appelé absent ou ambigu',
-      target: { scope: 'map' as const, id: n.id },
-    }))
+  const unresolved = brokenReferences(snapshot, explorer)
+  const { delegation, duplicates } = formulaReview(snapshot)
   const checks = [
     {
       title: 'Confirmer le périmètre de la solution',
@@ -156,7 +149,8 @@ export function insights({ audit, revisions }: Snapshot, explorer: Explorer) {
         connectors.size +
         ' connecteurs repérés et ' +
         unresolved.length +
-        ' appels non résolus. Tester les autorisations et les politiques DLP.',
+        (unresolved.length > 1 ? ' références à vérifier.' : ' référence à vérifier.') +
+        ' Tester les autorisations et les politiques DLP.',
     },
     {
       title: 'Tester sur la cible et prévoir un retour arrière',
@@ -172,6 +166,8 @@ export function insights({ audit, revisions }: Snapshot, explorer: Explorer) {
     variables,
     popular,
     unresolved,
+    duplicates,
+    delegation,
     connectors: [...connectors.values()],
     checks,
   }
@@ -250,8 +246,21 @@ export function functionalGuide(
         )
     }
   lines.push('', '## Configuration', '')
-  for (const c of [...info.connectors, ...info.variables, ...info.fixed, ...info.unresolved])
+  for (const c of [...info.connectors, ...info.variables, ...info.fixed])
     bullet(c.name + ' · ' + c.detail)
+  for (const [title, items] of [
+    ['Références à vérifier', info.unresolved],
+    ['Risques de délégation', info.delegation],
+    ['Formules répétées', info.duplicates],
+  ] as const) {
+    if (!items.length) continue
+    lines.push('', '## ' + title, '')
+    for (const item of items) {
+      bullet(item.name + ' · ' + item.detail)
+      if ('occurrences' in item)
+        for (const entry of item.occurrences) lines.push('  - ' + md(entry.name))
+    }
+  }
   lines.push('', '## Mise en production', '')
   info.checks.forEach((c, i) =>
     lines.push('- [' + (checked.includes(i) ? 'x' : ' ') + '] ' + md(c.title + ' — ' + c.detail)),

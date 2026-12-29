@@ -196,3 +196,19 @@ it('fractionne un composant unique sans corrompre le texte UTF-8 à la frontièr
   const next = await archive(suite)
   expect(next['flux-02.txt']).toBe('@@ ["Workflows/Grand.json"] #2\n🌍fin"}\n')
 }, 15000)
+
+it('masque les noms dans le schéma TXT et conserve le lien vers la table cible', async () => {
+  const result = schemaExport({ app, standard: true, unknown: true, maskNames: true })
+  const text = await result.file.text()
+  expect(result.filename).toBe('schema-llm-masque.txt')
+  expect(text).not.toMatch(/Demandes|Clients|account|Contact|pfa_/i)
+  const target = text
+    .split('\n')
+    .find((l) => l.includes('\tRéférence\t'))
+    ?.split('\t')
+    .at(-1)
+  expect(target).toMatch(/^Schema_\d+$/)
+  expect(text.split('\n').some((l) => l.startsWith('Source\t') && l.split('\t')[5] === target)).toBe(
+    true,
+  )
+})
