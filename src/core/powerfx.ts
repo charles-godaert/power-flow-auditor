@@ -138,6 +138,7 @@ function identifier(token?: string) {
 function tableName(tokens: string[]) {
   let i = tokens[0] === '=' ? 1 : 0
   while (tokens[i + 1] === '(' && calls.get(tokens[i].toLowerCase()) === 'Lecture') i += 2
+  if (/^as$/i.test(tokens[i + 1]) && identifier(tokens[i + 2])) return identifier(tokens[i])
   if (
     tokens[i + 1] === '.' ||
     tokens[i + 1] === '(' ||
@@ -145,6 +146,42 @@ function tableName(tokens: string[]) {
   )
     return ''
   return identifier(tokens[i])
+}
+
+type Scope = {
+  call: string
+  argument: number
+  depth: number
+  source?: DataSource
+  alias?: string
+  predicate?: Scope
+  contextPage?: string
+}
+
+// Seule la ligne du prédicat courant permet d'attribuer une opération à sa source.
+function columnPosition(tokens: string[], pos: number, row: Scope) {
+  if (tokens[pos + 1] !== '.') return pos
+  const qualifier = tokens[pos]
+  return /^thisrecord$/i.test(qualifier) ||
+    (row.alias && identifier(qualifier).toLowerCase() === row.alias)
+    ? pos + 2
+    : pos
+}
+
+// Une fonction scalaire comme Lower ne change pas la ligne en cours.
+function rowScope(stack: Scope[], token: string) {
+  const name = identifier(token).toLowerCase()
+  const current = /^thisrecord$/i.test(token)
+  for (let i = stack.length - 1; i >= 0; i--) {
+    const row = stack[i]
+    if (!row.argument) continue
+    if (row.alias && name === row.alias) return row
+    if (
+      current &&
+      /^(filter|lookup|forall|countif|distinct|sort|removeif|updateif|with|addcolumns)$/i.test(row.call)
+    )
+      return row
+  }
 }
 
 type Note = (rule: keyof typeof appRules, detail: string, property?: string) => void
@@ -290,18 +327,17 @@ function inspectFormula(
     }
     const names = new Set<string>(),
       assignments = new Set<string>()
-    const records: boolean[] = []
     if (!secret && !sensitiveKey(property))
       for (let i = 0; i < t.length; i++) {
-        if (t[i] === '{') records.push(t[i - 1] === '(' && /^UpdateContext$/i.test(t[i - 2] ?? ''))
-        else if (t[i] === '}') records.pop()
         const symbol = identifier(t[i])
-        if (!symbol) continue
+        if (!symbol || t[i + 1] === ':') continue
         const label = safeLabel(symbol)
         if (label === '[masqué]') continue
-        if (t[i - 1] === '(' && /^(Set|ClearCollect|Collect|Clear)$/i.test(t[i - 2] ?? ''))
+        const fn = t[i - 1] === '(' ? (t[i - 2] ?? '') : ''
+        const collect = /^(ClearCollect|Collect|Clear)$/i.test(fn)
+        const dest = collect ? index.find(symbol) : undefined
+        if (/^Set$/i.test(fn) || (collect && (!dest || dest.inferred || dest.kind === 'Collection')))
           assignments.add(label)
-        else if (t[i + 1] === ':' && records.at(-1)) assignments.add(label)
         else names.add(label)
       }
     if (secret) literals.push('Valeur sensible possible')
@@ -348,7 +384,8 @@ function inspectFormula(
       mark(binding, 'Liaison')
     }
   }
-  const stack: { call: string; source?: DataSource; predicate?: DataSource; argument: number }[] = []
+  const stack: Scope[] = []
+  const records: (string | undefined)[] = []
   let repeated = false,
     copied = false,
     unhandled = false,
@@ -361,26 +398,40 @@ function inspectFormula(
       continue
     }
     const scope = stack.at(-1)
+    if (token === '{') {
+      // UpdateContext écrit sur l'écran courant, Navigate sur sa destination.
+      const local =
+        scope &&
+        scope.depth === records.length &&
+        ((scope.call === 'updatecontext' && scope.argument === 0) ||
+          (scope.call === 'navigate' && scope.argument === 2))
+      records.push(local ? scope.contextPage : undefined)
+    } else if (token === '}') records.pop()
     if (token === ',' || token === ';') {
-      if (scope) scope.argument++
+      if (scope && scope.depth === records.length) scope.argument++
       continue
     }
     const predicate =
       scope?.source &&
       ((scope.call === 'filter' && scope.argument > 0) ||
         (scope.call === 'lookup' && scope.argument === 1))
-        ? scope.source
+        ? scope
         : scope?.predicate
     if (token === '(') {
       const call = (t[i - 1] ?? '').toLowerCase()
       const first = identifier(t[i + 1])
       if (field && review && delegation && t[i - 2] !== '.') {
         delegation.table(field, call, t, i + 1)
-        if (predicate && first && [',', ';', ')'].includes(t[i + 2]))
-          delegation.predicate(field, predicate, call, first)
+        if (predicate?.source) {
+          const pos = columnPosition(t, i + 1, predicate)
+          const arg = identifier(t[pos])
+          if (arg && [',', ';', ')'].includes(t[pos + 1]))
+            delegation.predicate(field, predicate.source, call, arg)
+        }
       }
       const mode = calls.get(call)
       let source: DataSource | undefined
+      let contextPage = call === 'updatecontext' ? page.name : undefined
       if (call === 'run' && t[i - 2] === '.' && identifier(t[i - 3])) {
         app.calls ??= []
         if (app.calls.length >= 15000) throw new RangeError()
@@ -388,7 +439,10 @@ function inspectFormula(
       }
       if (call === 'navigate') {
         navigate = true
-        const target = pageNames.get(first.toLowerCase())
+        const target = [',', ';', ')'].includes(t[i + 2])
+          ? pageNames.get(first.toLowerCase())
+          : undefined
+        contextPage = target
         if (target && !page.destinations.includes(target)) page.destinations.push(target)
         if (
           !target &&
@@ -434,14 +488,39 @@ function inspectFormula(
       if (stack.length >= 80) throw new RangeError()
       // Les parenthèses et les opérateurs logiques conservent la portée du filtre.
       const logical = /^(and|or|not|[,(;!&|])$/.test(call)
-      stack.push({ call, source, predicate: logical ? predicate : undefined, argument: 0 })
+      const alias = /^as$/i.test(t[i + 2]) ? identifier(t[i + 3]).toLowerCase() : undefined
+      stack.push({
+        call,
+        source,
+        alias,
+        predicate: logical ? predicate : undefined,
+        argument: 0,
+        depth: records.length,
+        contextPage,
+      })
       continue
     }
     const key = identifier(token)
-    if (predicate && field && review && key && t[i - 1] !== '.' && t[i + 1] !== '.') {
-      for (const operator of [t[i - 1], t[i + 1]])
-        if (/^(in|exactin|!|<|>)$/i.test(operator))
-          delegation?.predicate(field, predicate, operator.toLowerCase(), key)
+    const localPage = records.at(-1)
+    if (localPage && field && review && key && t[i + 1] === ':') {
+      const label = safeLabel(key)
+      if (label !== '[masqué]') (field.contexts ??= []).push({ page: localPage, name: label })
+    }
+    if (predicate?.source && field && review && t[i - 1] !== '.') {
+      const pos = columnPosition(t, i, predicate)
+      const arg = identifier(t[pos])
+      if (arg && t[pos + 1] !== '.')
+        for (const operator of [t[i - 1], t[pos + 1]])
+          if (/^(in|exactin|!|<|>)$/i.test(operator))
+            delegation?.predicate(field, predicate.source, operator.toLowerCase(), arg)
+    }
+    if (/^as$/i.test(t[i - 1])) continue
+    if (t[i - 1] !== '.' && t[i + 1] === '.') {
+      const row = rowScope(stack, token)
+      if (row) {
+        if (row.source) column(row.source, identifier(t[i + 2]))
+        continue
+      }
     }
     if (key && t[i - 1] !== '.' && t[i + 1] !== '(' && t[i + 1] !== ':') {
       const source = index.find(key)

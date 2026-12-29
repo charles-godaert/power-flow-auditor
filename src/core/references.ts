@@ -81,11 +81,13 @@ export function references(
       }
     }
     const op = step.operation || ''
-    const mode = /delete|remove/i.test(op)
-      ? 'Suppression'
-      : /create|update|patch|post|upsert|add/i.test(op) && !step.trigger
-        ? 'Écriture'
-        : 'Lecture'
+    const mode = step.trigger
+      ? 'Surveillance'
+      : /delete|remove/i.test(op)
+        ? 'Suppression'
+        : /create|update|patch|post|upsert|add/i.test(op)
+          ? 'Écriture'
+          : 'Lecture'
     step.table = {
       site: kind === 'SharePoint' ? siteKey(params.dataset) : undefined,
       name: table,

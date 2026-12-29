@@ -1,7 +1,8 @@
+import { triggerTiming } from './trigger'
 import { appFields } from './revisions'
 import type { Change, Detail, Snapshot } from './compare'
 import { dataGroups } from './dataverse'
-import { locationName, type Destination } from './explore'
+import { sourceLabel, locationName, type Destination } from './explore'
 import { md } from './documentation'
 
 export const statuses = ['À tester', 'Réussi', 'Échec', 'Bloqué', 'Non applicable'] as const
@@ -117,16 +118,25 @@ function appTests(field: string, preview = ''): Scenario[] {
 function schedule(interval?: string) {
   return test(
     'Contrôler la planification et comparer deux déclenchements successifs dans l’historique de test.',
-    interval && /^\d+ (seconde|minute|heure|jour|semaine|mois|an)s?$/.test(interval)
+    interval
       ? 'L’intervalle prévu est de ' + interval + '. Aucune exécution en double.'
       : 'Les horaires et le fuseau correspondent à la planification prévue, sans exécution en double.',
     true,
   )
 }
-function flowTest(details: Detail[]) {
+function polling(interval?: string) {
+  return test(
+    'Contrôler la fréquence de vérification' +
+      (interval ? ' (' + interval + ')' : '') +
+      '. Observer un cycle sans événement, puis provoquer un événement éligible dans un environnement de test.',
+    'Sans événement, le flux ne démarre pas. L’événement éligible est traité une seule fois après sa détection.',
+    true,
+  )
+}
+function flowTest(details: Detail[], timing?: ReturnType<typeof triggerTiming>) {
   const has = (pattern: RegExp) => details.some((d) => pattern.test(d.field))
-  if (has(/^Récurrence/))
-    return schedule(details.find((d) => d.field === 'Récurrence · Intervalle')?.after)
+  if (timing && has(/^(Récurrence|Déclencheur)/))
+    return timing.periodic ? schedule(timing.interval) : polling(timing.interval)
   if (has(/^(Condition|Cas|Après)/))
     return test(
       'Exécuter le flux avec un cas pour chaque branche ou état de l’étape précédente.',
@@ -189,7 +199,14 @@ function variableTest() {
   )
 }
 
-function changesPlan(changes: Change[]) {
+function changesPlan(changes: Change[], current: Snapshot) {
+  const triggers = new Map<string, ReturnType<typeof triggerTiming>>()
+  for (const flow of current.audit.flows)
+    for (const step of flow.steps)
+      if (step.trigger) {
+        const id = flow.id + '/' + step.id
+        triggers.set(id, triggerTiming(step, current.revisions[id]))
+      }
   const plan: TestCase[] = []
   for (const change of changes) {
     const { kind, name, status, target } = change
@@ -227,8 +244,13 @@ function changesPlan(changes: Change[]) {
           'Le retrait est volontaire. Le parcours de remplacement fonctionne sans référence manquante.',
           true,
         )
-      else if (kind === 'Flux') scenario = flowTest(details)
-      else if (kind === 'Données') scenario = dataTest(details)
+      else if (kind === 'Flux') {
+        const t = base.target
+        scenario = flowTest(
+          details,
+          t?.scope === 'flows' && t.stepId ? triggers.get(t.id + '/' + t.stepId) : undefined,
+        )
+      } else if (kind === 'Données') scenario = dataTest(details)
       else scenario = variableTest()
       plan.push({ ...base, ...scenario })
     }
@@ -266,19 +288,23 @@ function solutionPlan({ audit, revisions }: Snapshot) {
       plan.push({ component, location: '', target: { scope: 'flows', id: flow.id }, ...flowTest([]) })
     for (const step of triggers) {
       const fields = revisions[flow.id + '/' + step.id]
-      const interval = fields?.find((r) => r.name === 'Récurrence · Intervalle')?.preview
+      const timing = triggerTiming(step, fields)
       plan.push({
         component,
         location: step.name,
         target: { scope: 'flows', id: flow.id, stepId: step.id },
-        ...(step.type === 'Recurrence' || interval ? schedule(interval) : flowTest([])),
+        ...(timing
+          ? timing.periodic
+            ? schedule(timing.interval)
+            : polling(timing.interval)
+          : flowTest([])),
       })
     }
   }
   for (const group of dataGroups(audit))
     for (const [index, source] of group.sources.entries())
       plan.push({
-        component: source.kind + ' · ' + source.name,
+        component: source.kind + ' · ' + sourceLabel(source),
         location: group.name,
         target: { scope: 'data', id: group.id, index },
         ...dataTest([]),
@@ -294,7 +320,7 @@ function solutionPlan({ audit, revisions }: Snapshot) {
 }
 
 export function recipe(current: Snapshot, changes?: Change[]) {
-  const plan = changes ? changesPlan(changes) : solutionPlan(current)
+  const plan = changes ? changesPlan(changes, current) : solutionPlan(current)
   return plan.sort((a, b) => Number(b.priority === 'Haute') - Number(a.priority === 'Haute'))
 }
 

@@ -11,6 +11,7 @@ export type FieldRevision = {
   literals?: string[]
   names?: string[]
   assignments?: string[]
+  contexts?: { page: string; name: string }[]
   unresolved?: string[]
   missingActions?: { stepId: string; name: string }[]
   reuse?: { stamp: string; local: boolean }
@@ -43,6 +44,9 @@ export function literalKinds(value: unknown) {
   return [...types]
 }
 export type Revisions = Record<string, FieldRevision[]>
+
+// Les libellés nettoyés n’incluent pas le séparateur de portée.
+export const contextKey = (page: string, name: string) => page + '\0' + name.toLowerCase()
 
 // Les propriétés des écrans et de leurs contrôles ont les mêmes clés dans tous les parcours.
 export function* appFields(app: CanvasApp, revisions: Revisions) {

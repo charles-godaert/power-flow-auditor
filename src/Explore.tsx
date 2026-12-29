@@ -57,15 +57,21 @@ export function GlobalSearch({ explorer, go }: { explorer: Explorer; go: Navigat
   const q = normalize(query)
   const results = useMemo(() => {
     if (!q) return []
+    // Un nom exact peut se trouver après des dizaines de correspondances partielles.
+    const limit = 60
     const exact = [],
+      partial = [],
       other = []
     for (const entry of explorer.search) {
       if (!entry.keywords.includes(q)) continue
-      if (normalize(entry.name).includes(q)) exact.push(entry)
-      else if (other.length < 60) other.push(entry)
-      if (exact.length >= 60) break
+      if (entry.nameKey === q || entry.logicalKey === q) {
+        exact.push(entry)
+        if (exact.length === limit) break
+      } else if (entry.nameKey.includes(q) || entry.logicalKey?.includes(q)) {
+        if (partial.length < limit) partial.push(entry)
+      } else if (other.length < limit) other.push(entry)
     }
-    return [...exact, ...other].slice(0, 60)
+    return [...exact, ...partial, ...other].slice(0, limit)
   }, [q, explorer])
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
@@ -84,7 +90,7 @@ export function GlobalSearch({ explorer, go }: { explorer: Explorer; go: Navigat
   const visible = open && !!q
   useEffect(() => {
     if (visible) document.getElementById('hit-' + active)?.scrollIntoView({ block: 'nearest' })
-  }, [active, visible])
+  }, [active, visible, results])
   function choose(i: number) {
     leaveSearch()
     go(results[i].target)
@@ -188,18 +194,20 @@ function NodeLabel({ node }: { node: Component }) {
 function Neighbors({
   nodes,
   select,
-  title,
+  out = false,
 }: {
   nodes: Component[]
   select: (n: Component) => void
-  title: string
+  out?: boolean
 }) {
-  const [all, expand] = useState(false)
+  const { view, edit } = useView()
+  const key = out ? 'uses' : 'usedBy'
+  const all = !!view.mapLists?.[key]
   const unique = [...new Set(nodes)]
   return (
     <div className="neighbors">
       <h4>
-        {title} · {unique.length}
+        {out ? 'Utilise' : 'Utilisé par'} · {unique.length}
       </h4>
       {!unique.length && <p>Aucun lien détecté</p>}
       {unique.slice(0, all ? undefined : 3).map((n) => (
@@ -209,7 +217,11 @@ function Neighbors({
         </button>
       ))}
       {unique.length > 3 && (
-        <button className="link" onClick={() => expand(!all)}>
+        <button
+          className="link"
+          aria-expanded={all}
+          onClick={() => edit({ mapLists: { ...view.mapLists, [key]: !all } })}
+        >
           {all ? 'Réduire' : '+ ' + (unique.length - 3) + ' autres'}
         </button>
       )}
@@ -227,7 +239,9 @@ function AccessList({
   out?: boolean
   via?: boolean
 }) {
-  const [limit, more] = useState(30)
+  const { view, edit } = useView()
+  const key = out ? 'outgoing' : via ? 'indirect' : 'direct'
+  const limit = view.mapLists?.[key] ?? 30
   return (
     <>
       {links.slice(0, limit).map((e, i) => (
@@ -261,7 +275,10 @@ function AccessList({
         </button>
       ))}
       {links.length > limit && (
-        <button className="link" onClick={() => more(limit + 30)}>
+        <button
+          className="link"
+          onClick={() => edit({ mapLists: { ...view.mapLists, [key]: limit + 30 } })}
+        >
           Afficher plus
         </button>
       )}
@@ -327,7 +344,17 @@ export function DependencyMap({
       {view.graph ? (
         <Graph
           nodes={nodes}
-          choose={(n) => visit({ ...view, graph: false, target: { scope: 'map', id: n.id } }, 'target')}
+          choose={(n) =>
+            visit(
+              {
+                ...view,
+                graph: false,
+                mapLists: n === node && !column ? view.mapLists : undefined,
+                target: { scope: 'map', id: n.id },
+              },
+              'target',
+            )
+          }
         />
       ) : (
         <>
@@ -375,7 +402,7 @@ export function DependencyMap({
             )}
           </div>
           <div className="network" key={node.id + column}>
-            <Neighbors nodes={direct.map((e) => e.from)} title="Utilisé par" select={select} />
+            <Neighbors nodes={direct.map((e) => e.from)} select={select} />
             <ArrowRight />
             <div className="focal">
               <NodeLabel node={node} />
@@ -390,7 +417,7 @@ export function DependencyMap({
               )}
             </div>
             <ArrowRight />
-            <Neighbors nodes={outgoing.map((e) => e.to)} title="Utilise" select={select} />
+            <Neighbors nodes={outgoing.map((e) => e.to)} out select={select} />
           </div>
           <div className="impact" key={node.id + '-' + column}>
             <h3>Analyse d’impact</h3>

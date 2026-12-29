@@ -27,7 +27,9 @@ Les solutions mixtes s’ouvrent sur **Vue d’ensemble**. Pour un composant iso
 - **Risques de délégation** recherche des opérations susceptibles d’ignorer des lignes sur les sources SharePoint et Dataverse reconnues. Par exemple, la démo copie la table Clients avec `ClearCollect`. Les contrôles dépendent du connecteur et du schéma disponible. Vérifiez la formule dans Power Apps Studio et essayez un jeu de données dépassant la limite de lignes de l’application.
 - **Formules répétées** rapproche les expressions non triviales utilisées au moins deux fois dans une même application. Les espaces et commentaires sont ignorés, les valeurs littérales sont distinguées. Un calcul partagé peut devenir une formule nommée dans `App.Formulas`. Une action ou une expression liée au contrôle peut justifier un composant avec des entrées ou des événements. Dans la démo, ouvrez les deux usages de la couleur de fond des boutons.
 
-Les chaînes interpolées sont traitées comme des littéraux masqués. Les expressions à l’intérieur peuvent donc échapper à ces vérifications. Les deux dernières rubriques sont aussi accessibles depuis **Power Fx** lorsqu’il existe des résultats. La documentation fonctionnelle indique les emplacements et les conseils sans recopier les expressions.
+Les chaînes interpolées sont traitées comme des littéraux masqués. Les expressions à l’intérieur peuvent donc échapper à ces vérifications. Les contrôles tiennent compte des alias simples (`As`, `ThisRecord`) et des variables de contexte transmises à un écran explicite par `Navigate`. Les destinations calculées restent à confirmer.
+
+Dans **Power Fx**, sélectionnez une application pour limiter les raccourcis **Délégation** et **Formules répétées** à cette application. Dans **À vérifier**, **Voir toute la solution** rétablit la liste complète. La documentation fonctionnelle indique les emplacements et les conseils sans recopier les expressions.
 
 ## Auditer des flux Power Automate
 
@@ -54,6 +56,8 @@ Dans **Flux → Constats**, une ligne dépliable apparaît lorsqu’une optimisa
 Sélectionnez **Exporter → Documentation Word**. Le document modifiable `.docx` couvre la version courante, indépendamment des filtres. Son sommaire cliquable mène à l’architecture, aux écrans et contrôles, aux flux, au dictionnaire de données, à la configuration et aux recommandations selon les éléments disponibles. Le chapitre Déploiement reprend les vérifications manuelles cochées et un tableau de suivi à compléter.
 
 Les schémas intégrés résument jusqu’à sept liens pour l’architecture ou une application et sept niveaux de trois étapes pour un flux. Les légendes signalent les vues partielles. Au-delà de 40 schémas ou si le navigateur ne peut pas les dessiner, les inventaires textuels restent disponibles. Les numéros identifient les étapes. Les prérequis précisent l’ordre et les conditions d’exécution.
+
+Dans l’inventaire, les champs sont regroupés par source et par opération. Un déclencheur qui surveille les suppressions ne supprime lui-même aucun élément. La documentation et le cahier de recette distinguent la fréquence de vérification des événements de l’intervalle entre deux exécutions planifiées.
 
 ## Auditer une application Power Apps
 
@@ -82,7 +86,7 @@ Le schéma est partiel. L’auditeur combine les métadonnées de l’export ave
 
 ## Explorer les dépendances et comparer deux versions
 
-La recherche globale (**Ctrl + K** ou **⌘ + K**) retrouve les applications, écrans, contrôles, flux, étapes, sources, colonnes et règles. Utilisez les flèches et Entrée pour ouvrir un résultat. Le lien dans chaque constat ouvre l’élément concerné et met en évidence le contrôle ou l’étape quand il est identifié.
+La recherche globale (**Ctrl + K** ou **⌘ + K**) retrouve les applications, écrans, contrôles, flux, étapes, sources, colonnes et règles. Les noms exacts apparaissent en premier. Utilisez les flèches et Entrée pour ouvrir un résultat. Le retour conserve les listes dépliées dans la synthèse et la carte des dépendances.
 
 La barre de navigation reste accessible en haut de l’écran lorsque vous faites défiler le rapport. Cliquez sur le nom de la rubrique pour en changer. Utilisez les flèches de la barre ou du navigateur pour revenir aux filtres, aux constats dépliés et à la colonne choisie. Depuis les usages d’une source, ouvrez le contrôle correspondant. Dans l’inventaire d’un flux, cliquez sur le nom du bloc ou de l’étape précédente pour y accéder. L’historique de l’audit reste en mémoire et les extraits locaux sont effacés en quittant la source.
 
@@ -99,7 +103,7 @@ Dans **Dépendances → Vue graphique**, déplacez la carte et utilisez le zoom 
 Ouvrez la version actuelle, puis **Comparer → Choisir la version précédente**. Trois vues permettent de préparer la validation.
 
 - **Composants** montre les ajouts, modifications et retraits, même à score identique. Filtrez par type et dépliez un composant pour comparer les valeurs **Avant** et **Après**. Cliquez sur un élément encore présent pour retrouver l’étape, le contrôle ou la colonne dans le rapport.
-- **Constats** regroupe les nouveaux constats, ceux qui ont disparu et les écarts de score. La suppression d’un composant peut faire disparaître un constat.
+- **Constats** regroupe les nouveaux constats, ceux qui ont disparu et les écarts de score. Recherchez une règle ou une étape, puis sélectionnez le chemin d’un nouveau constat pour le retrouver dans le rapport actuel. La suppression d’un composant peut faire disparaître un constat.
 - **Recette** génère des scénarios pour les changements fonctionnels. Les différences de score et de métadonnées seules ne produisent pas de scénario.
 
 Recherchez une étape ou une propriété, filtrez par catégorie et masquez les différences de métadonnées et d’origine des colonnes. Les exports **Markdown** et **JSON** du comparatif couvrent tous les composants et constats, même filtrés. La recette a ses propres exports. Le schéma XML Dataverse prime sur les propriétés correspondantes du cache Power Apps. Les sites SharePoint identifiés sont distingués par des numéros locaux, sans exposer leurs URL.

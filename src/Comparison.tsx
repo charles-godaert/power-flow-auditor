@@ -13,7 +13,8 @@ import {
 import Recipe, { useRecipe } from './Recipe'
 import { compare, type Snapshot, type Change, type Detail } from './core/compare'
 import { download } from './catalog'
-import { normalize } from './core/explore'
+import { findingTarget, normalize } from './core/explore'
+import type { Finding } from './core/model'
 import { md } from './core/documentation'
 import { auditTask } from './auditTask'
 import type { Navigate } from './Explore'
@@ -173,8 +174,13 @@ function Results({
   const match = (...words: (string | undefined)[]) => normalize(words.join(' ')).includes(q)
   const source = (testing ? [] : audit ? findings : components).flatMap((c) => {
     const all = !q || match(c.name, c.kind, c.status)
-    if (audit)
-      return all || [...c.added, ...c.removed].some((f) => match(f.path, f.rule, f.title)) ? [c] : []
+    if (audit) {
+      if (all) return [c]
+      const matches = (f: Finding) => match(f.path, f.rule, f.title)
+      const added = c.added.filter(matches)
+      const removed = c.removed.filter(matches)
+      return added.length || removed.length ? [{ ...c, added, removed }] : []
+    }
     const details = c.details.filter(
       (d) => (!hide || !d.technical) && (all || match(d.name, d.field, d.before, d.after)),
     )
@@ -410,11 +416,27 @@ function Delta({
         <div>
           {audit ? (
             <>
-              {c.added.map((f, i) => (
-                <p key={'a' + i}>
-                  Nouveau · {f.rule} · {f.title} · {f.path}
-                </p>
-              ))}
+              {c.added.map((f, i) => {
+                const target =
+                  c.target && (f.location || f.stepId) ? findingTarget(c.target.id, f) : c.target
+                return (
+                  <p key={'a' + i}>
+                    Nouveau · {f.rule} · {f.title}
+                    {target ? (
+                      <button
+                        className="field-jump"
+                        aria-label={'Voir dans le rapport · ' + f.rule + ' · ' + f.path}
+                        onClick={() => go(target)}
+                      >
+                        {f.path}
+                        <ArrowUpRight size={14} />
+                      </button>
+                    ) : (
+                      ' · ' + f.path
+                    )}
+                  </p>
+                )
+              })}
               {c.removed.map((f, i) => (
                 <p key={'r' + i}>
                   Disparu · {f.rule} · {f.title} · {f.path}

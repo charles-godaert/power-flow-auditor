@@ -1,4 +1,4 @@
-import { appFields } from './revisions'
+import { appFields, contextKey } from './revisions'
 import type { Snapshot } from './compare'
 import { locationName, type Explorer } from './explore'
 import type { Entry } from './insights'
@@ -44,6 +44,7 @@ export function brokenReferences({ audit, revisions, filename }: Snapshot, explo
       for (const control of page.controls) known.add(control.name.toLowerCase())
     for (const { field, location, page } of appFields(app, revisions)) {
       for (const name of field.assignments ?? []) known.add(name.toLowerCase())
+      for (const local of field.contexts ?? []) known.add(contextKey(local.page, local.name))
       if (page.kind === 'Application' && /^Formulas$/i.test(field.name))
         for (const name of field.names ?? []) known.add(name.toLowerCase())
       for (const name of field.unresolved ?? []) candidates.push({ name, location })
@@ -53,7 +54,7 @@ export function brokenReferences({ audit, revisions, filename }: Snapshot, explo
         ? 'Vérifiez que l’export contient tous les écrans.'
         : 'Vérifiez le nom de l’écran ou la valeur de la variable.'
     for (const { name, location } of candidates)
-      if (!known.has(name.toLowerCase()))
+      if (!known.has(name.toLowerCase()) && !known.has(contextKey(location.page, name)))
         add(
           'Cible de navigation introuvable · ' + name,
           app.name + ' › ' + locationName(location) + ' · ' + hint,

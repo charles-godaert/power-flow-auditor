@@ -19,7 +19,7 @@ export interface Step {
     site?: string
     name: string
     kind: 'Dataverse' | 'SharePoint'
-    mode: Usage['mode']
+    mode: Usage['mode'] | 'Surveillance'
     columns: string[]
   }
   variables?: string[]

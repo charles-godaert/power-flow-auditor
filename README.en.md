@@ -27,7 +27,9 @@ Mixed solutions open in **Vue d’ensemble** (Overview). For standalone files, o
 - **Risques de délégation** flags operations that may miss rows on identified SharePoint or Dataverse sources. The demo copies Clients with `ClearCollect`. Checks depend on connector and schema metadata. Confirm in Power Apps Studio with data beyond the app’s row limit.
 - **Formules répétées** groups nontrivial expressions appearing at least twice in one app. Matching ignores whitespace and comments but distinguishes literals. Consider a named formula in `App.Formulas` for shared calculations or a component with inputs and events for control-specific behavior. The demo shares a background color expression between two buttons.
 
-Interpolated strings are masked as a whole, so expressions inside them may escape detection. The **Power Fx** view also links to delegation and reuse suggestions when available. The functional guide lists locations and recommendations without copying formulas.
+Interpolated strings are masked as a whole, so expressions inside them may escape detection. Checks account for simple aliases (`As`, `ThisRecord`) and context variables passed to a named screen through `Navigate`. Confirm calculated destinations manually.
+
+In **Power Fx**, filter by app to narrow the **Délégation** and **Formules répétées** shortcuts. Under **À vérifier**, choose **Voir toute la solution** to restore the full list. The functional guide lists locations and recommendations without copying formulas.
 
 ## Audit Power Automate flows
 
@@ -57,6 +59,8 @@ Select **Exporter → Documentation Word**. The editable French `.docx` covers t
 
 Embedded diagrams show up to seven links for the architecture or an app and seven levels of three steps each for a flow. Captions flag partial views. Text inventories remain available beyond 40 diagrams or when the browser cannot render images. Numbers identify steps. Prerequisites describe execution order and conditions.
 
+The inventory groups fields by source and operation. A trigger watching for deletions does not delete items itself. Documentation and acceptance tests distinguish how often a connector checks for events from how often a scheduled flow runs.
+
 ## Audit a Power Apps canvas app
 
 1. Download the `.msapp` file from Power Apps Studio, open a solution ZIP containing apps and flows, or try **Essayer la démo**.
@@ -84,7 +88,7 @@ The schema is partial. The auditor combines export metadata with Power Fx refere
 
 ## Explore dependencies and compare versions
 
-Use **Ctrl + K** or **⌘ + K** to search apps, screens, controls, flows, steps, sources, columns and rule IDs. Use the arrow keys and Enter to open a result. The link in a finding opens the relevant component and highlights the control or step when identified.
+Use **Ctrl + K** or **⌘ + K** to search apps, screens, controls, flows, steps, sources, columns and rule IDs. Exact names come first. Use the arrow keys and Enter to open a result. Going back preserves expanded lists in the summary and dependency map.
 
 The navigation bar stays at the top as you scroll. Select the section name to switch views. Use its arrows or the browser’s Back and Forward buttons to restore filters, expanded findings and column selections. Open the corresponding control from a source usage, or follow a parent block or previous step in the flow inventory. Audit navigation details live in memory. Leaving a source clears its local sample.
 
@@ -101,7 +105,7 @@ In **Dépendances → Vue graphique**, pan or zoom to follow links from each com
 Open the current version and select **Comparer → Choisir la version précédente**. Three views help you prepare for validation.
 
 - **Composants** (Components) lists additions, edits and removals, even when scores stay the same. Filter by type and expand a component to see **Avant** (Before) and **Après** (After). Select a linked step, control or column to open it in the current report.
-- **Constats** (Findings) shows new and missing findings and score changes. Removing a component can also make a finding disappear.
+- **Constats** (Findings) shows new and missing findings and score changes. Search for a rule or step and select the path of a new finding to open it in the current report. Removing a component can also make a finding disappear.
 - **Recette** (Acceptance tests) generates test scenarios for functional changes. Score and metadata changes alone do not generate scenarios.
 
 Search by step or property, filter by category and hide technical changes to metadata or column origins. The **Markdown** and **JSON** comparison reports include all component and finding changes regardless of filters. The test plan has separate downloads. Dataverse XML properties take precedence over cached Power Apps metadata. Identified SharePoint sites use local numbers to distinguish them without revealing their URLs.

@@ -1,9 +1,17 @@
-import { appFields } from './revisions'
+import { triggerTiming } from './trigger'
+import { appFields, contextKey } from './revisions'
 import { brokenReferences } from './brokenReferences'
 import { formulaReview } from './formulaReview'
 import type { Snapshot } from './compare'
 import { dataGroups } from './dataverse'
-import { type Explorer, type Destination, findingTarget, normalize, locationName } from './explore'
+import {
+  sourceLabel,
+  type Explorer,
+  type Destination,
+  findingTarget,
+  normalize,
+  locationName,
+} from './explore'
 import { md } from './documentation'
 
 export type Entry = { name: string; detail: string; target: Destination }
@@ -23,6 +31,14 @@ export function insights(snapshot: Snapshot, explorer: Explorer) {
       const target: Destination = { scope: 'apps', id: app.id, location }
       const name = locationName(location)
       const words = [...(field.names ?? []), ...(field.assignments ?? [])]
+      for (const local of field.contexts ?? []) {
+        words.push(local.name)
+        assigned.set(contextKey(local.page, local.name), {
+          name: local.name,
+          detail: app.name + ' · ' + name,
+          target,
+        })
+      }
       formulas.push({
         name,
         detail: app.name,
@@ -31,7 +47,10 @@ export function insights(snapshot: Snapshot, explorer: Explorer) {
         preview: field.preview,
         keywords: normalize([name, field.preview, ...words].join(' ')),
       })
-      for (const symbol of field.names ?? []) reads.add(symbol.toLowerCase())
+      for (const symbol of field.names ?? []) {
+        reads.add(symbol.toLowerCase())
+        reads.add(contextKey(location.page, symbol))
+      }
       for (const symbol of field.assignments ?? [])
         assigned.set(symbol.toLowerCase(), { name: symbol, detail: app.name + ' · ' + name, target })
       if (field.literals?.length)
@@ -190,13 +209,14 @@ export function functionalGuide(
   function describe(id: string, subject: string) {
     const edges = explorer.nodes.get(id)?.outgoing ?? []
     for (const [action, verb] of Object.entries({
+      Surveillance: 'surveille les événements de',
       Lecture: 'consulte',
       Écriture: 'écrit dans',
       Suppression: 'supprime des éléments dans',
       Appel: 'appelle',
       'Flux enfant': 'déclenche',
     })) {
-      const names = [...new Set(edges.filter((e) => e.action === action).map((e) => e.to.name))]
+      const names = [...new Set(edges.filter((e) => e.action === action).map((e) => sourceLabel(e.to)))]
       if (names.length) lines.push(subject + ' ' + verb + ' ' + names.map(md).join(', ') + '.')
     }
     lines.push('')
@@ -221,10 +241,16 @@ export function functionalGuide(
   for (const f of audit.flows) {
     lines.push('', '## Flux · ' + md(f.name), '')
     for (const trigger of f.steps.filter((s) => s.trigger)) {
-      const interval = snapshot.revisions[f.id + '/' + trigger.id]?.find(
-        (r) => r.name === 'Récurrence · Intervalle',
-      )?.preview
-      if (interval) lines.push('Exécution périodique avec un intervalle de ' + md(interval) + '.', '')
+      const timing = triggerTiming(trigger, snapshot.revisions[f.id + '/' + trigger.id])
+      if (timing?.interval)
+        lines.push(
+          (timing.periodic
+            ? 'Exécution périodique avec un intervalle de '
+            : 'Vérification des événements à intervalles de ') +
+            md(timing.interval) +
+            '.',
+          '',
+        )
     }
     describe(f.id, 'Le flux')
     for (const s of f.steps)
@@ -237,7 +263,7 @@ export function functionalGuide(
   }
   for (const group of dataGroups(audit))
     for (const s of group.sources) {
-      lines.push('', '## ' + md(s.kind + ' · ' + s.name), '')
+      lines.push('', '## ' + md(s.kind + ' · ' + sourceLabel(s)), '')
       for (const c of s.columns)
         bullet(
           [c.name, c.type, c.required && 'Obligatoire', c.target && 'Vers ' + c.target]

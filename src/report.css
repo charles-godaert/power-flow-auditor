@@ -651,7 +651,7 @@ select {
     vertical-align: middle;
   }
   .doc-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .row-actions {
     flex-direction: column;
