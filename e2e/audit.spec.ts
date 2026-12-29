@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { zipSync, strToU8 } from 'fflate'
+import { zipSync, strToU8, unzipSync } from 'fflate'
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 
 const marker = 'VALEUR_FICTIVE_HORS_RAPPORT'
@@ -61,7 +61,8 @@ test('dépôt de ZIP, score, filtres, priorité et thème sombre', async ({ page
   await expect(page.locator('.issue')).toHaveCount(1)
   await page.locator('.issue summary').click()
   await expect(page.locator('.solution')).toContainText('filtre')
-  await page.getByText('Voir le diagramme du flux').click()
+  await page.getByText('Voir l’étape').click()
+  await expect(page.locator('.highlight')).toContainText('Lire')
   await expect(page.locator('.canvas img')).toBeVisible()
 })
 
@@ -135,7 +136,7 @@ test('le JSON est analysé localement et les valeurs brutes sont absentes du rap
   })
   await expect(page.locator('h1')).toContainText('Facturation')
   await expect(page.locator('body')).not.toContainText(marker)
-  await page.getByRole('button', { name: 'Exporter' }).click()
+  await page.getByRole('button', { name: 'Exporter', exact: true }).click()
   const pending = page.waitForEvent('download')
   await page.getByRole('button', { name: /Rapport Markdown/ }).click()
   const download = await pending
@@ -247,7 +248,32 @@ test('Power Apps hors ligne, relations Dataverse et extrait SharePoint privé', 
   await standard.uncheck()
   await expect(page.getByRole('cell', { name: 'masque' })).toHaveCount(0)
   await expect(page.getByRole('cell', { name: marker })).toBeVisible()
-  await page.getByRole('button', { name: 'Exporter' }).click()
+  const schema = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Exporter le schéma LLM' }).click()
+  const file = await schema
+  expect(file.suggestedFilename()).toBe('schema-llm.txt')
+  const fields = await readFile(await file.path(), 'utf8')
+  expect(fields).toContain('Col\tService\tTexte')
+  expect(fields).toContain('Col\tpfa_referent\tRéférence')
+  expect(fields).not.toContain('Col\tTitle\t')
+  expect(fields).not.toContain(marker)
+  await page.getByRole('button', { name: 'Exporter', exact: true }).click()
+  const archive = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Export LLM' }).click()
+  const zip = await archive
+  expect(zip.suggestedFilename()).toMatch(/^solution-LLM-Commandes-clients-\d{4}-\d{2}-\d{2}\.zip$/)
+  const contents = unzipSync(await readFile(await zip.path()))
+  expect(Object.keys(contents).sort()).toEqual(['applications.txt', 'flux.txt', 'solution.txt'])
+  const text = Object.values(contents)
+    .map((b) => new TextDecoder().decode(b))
+    .join('')
+  expect(text).toContain('Patch(Demandes')
+  expect(text).toContain('CLE_FICTIVE_DE_DEMONSTRATION')
+  expect(text).not.toMatch(/APP-05|SEC-01|constats|\/100/)
+  expect(fields).not.toContain('colClients')
+  expect(text).not.toContain(marker)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Exporter', exact: true }).click()
   const pending = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Résultats JSON' }).click()
   const json = await readFile(await (await pending).path(), 'utf8')
@@ -271,12 +297,32 @@ test('solution mixte sur mobile, navigation entre application, données et flux'
   await page.setViewportSize({ width: 360, height: 800 })
   await page.goto('/')
   const { demoApp, demoZip } = await import('../src/core/demo')
-  const { unzipSync } = await import('fflate')
+  await expect(page.getByRole('checkbox')).toHaveCount(0)
   const archive = zipSync({ ...unzipSync(demoZip()), 'CanvasApps/demo.msapp': demoApp() })
   await page
     .getByLabel('Fichier à auditer')
     .setInputFiles({ name: 'Mixte.zip', mimeType: 'application/zip', buffer: Buffer.from(archive) })
   await expect(page.locator('h1')).toHaveText('Commandes clients')
+  const trigger = page.getByRole('button', { name: 'Exporter', exact: true })
+  const choices = page.getByRole('group', { name: 'Formats d’export' })
+  await expect(page.getByRole('button', { name: 'Export LLM' })).toHaveCount(0)
+  await trigger.click()
+  await expect(choices.getByRole('button')).toHaveCount(3)
+  await expect(choices).toContainText('diagrammes')
+  await expect(choices).toContainText('tableau de bord')
+  await expect(choices).toContainText('secrets éventuels')
+  expect(await choices.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+  await page.keyboard.press('Escape')
+  await expect(trigger).toBeFocused()
+  await trigger.click()
+  const pending = page.waitForEvent('download')
+  await choices.getByRole('button', { name: 'Export LLM' }).click()
+  const downloaded = await pending
+  expect(downloaded.suggestedFilename()).toMatch(
+    /^solution-LLM-Commandes-clients-\d{4}-\d{2}-\d{2}\.zip$/,
+  )
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(choices).toHaveCount(0)
   for (const name of ['Applications', 'Données', 'Flux']) {
     await page
       .locator('.scope-nav')
@@ -364,4 +410,109 @@ test('une table entièrement standard reste consultable et ses constats restent 
   await page.locator('.scope.apps').click()
   await expect(page.locator('.dial')).toContainText('100')
   await expect(page.getByText('DAT-02')).toHaveCount(0)
+})
+
+test('les collections restent dans Applications et les longues listes sont recherchables par mots', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await page.goto('/')
+  const name = 'suiviDesDemandesRHEnAttenteDeValidationParLesResponsablesDesRessourcesHumaines'
+  const display =
+    'suivi Des Demandes RH En Attente De Validation Par Les Responsables Des Ressources Humaines'
+  const archive = zipSync({
+    'Src/Page.pa.yaml': strToU8('Screens:\n  Accueil:\n    Properties:\n      Items: =' + name),
+    'References/DataSources.json': strToU8(
+      JSON.stringify({
+        DataSources: [
+          { Name: 'colLocale', Type: 'CollectionDataSourceInfo' },
+          { Name: 'Contacts', Type: 'NativeCDSDataSourceInfo', Columns: [{ Name: 'pfa_reference' }] },
+          {
+            Name: name,
+            ApiId: 'shared_sharepointonline',
+            Columns: [{ Name: 'Service', Type: 'String' }],
+          },
+        ],
+      }),
+    ),
+    'customizations.xml': strToU8('<custom>EXEMPLE_XML</custom>'),
+  })
+  await page
+    .getByLabel('Fichier à auditer')
+    .setInputFiles({ name: 'Exemple.zip', mimeType: 'application/zip', buffer: Buffer.from(archive) })
+  await expect(page.locator('.scope.data b')).toHaveText('2')
+  await page.getByRole('button', { name: 'Écrans et contrôles' }).click()
+  await page.getByRole('button', { name, exact: true }).click()
+  await expect(page.locator('.source-list button')).toHaveCount(2)
+  await expect(page.locator('.data-workspace')).not.toContainText('colLocale')
+  await expect(page.locator('.source-detail h3')).toHaveText(display)
+  await expect(page.locator('.source-original code')).toHaveText(name)
+  await context.grantPermissions(['clipboard-write', 'clipboard-read'], { origin: baseURL })
+  await page.getByRole('button', { name: 'Copier le nom exact' }).click()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(name)
+  const search = page.getByLabel('Rechercher une source')
+  for (const query of [name, 'demandes RH en attente', 'validation par les']) {
+    await search.fill(query)
+    await expect(page.locator('.source-list button')).toHaveCount(1)
+    await expect(page.locator('.source-list b')).toHaveText(display)
+  }
+  await search.fill('introuvable')
+  await expect(page.getByText('Aucune source trouvée.')).toBeVisible()
+  await search.clear()
+  for (const width of [1280, 360]) {
+    await page.setViewportSize({ width, height: 800 })
+    for (const selector of ['.source-list', '.source-detail', '.source-original', '.data-workspace']) {
+      expect(
+        await page.locator(selector).evaluate((el) => el.scrollWidth - el.clientWidth),
+      ).toBeLessThanOrEqual(1)
+    }
+  }
+  const exportSchema = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Exporter le schéma LLM' }).click()
+  const schema = await readFile(await (await exportSchema).path(), 'utf8')
+  expect(schema).toContain(name)
+  expect(schema).not.toContain('colLocale')
+  await page.getByRole('button', { name: 'Exporter', exact: true }).click()
+  const exported = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Export LLM' }).click()
+  const text = Object.values(unzipSync(await readFile(await (await exported).path())))
+    .map((b) => new TextDecoder().decode(b))
+    .join('')
+  expect(text).toContain('<custom>EXEMPLE_XML</custom>')
+  expect(text).toContain('colLocale')
+  expect(text).toContain('"Items":"=' + name + '"')
+  expect(text).not.toMatch(/DAT-0|constats/)
+})
+
+test('un gros lot hors limites de l’audit propose deux ZIP de flux sans perdre le dernier flux', async ({
+  page,
+}) => {
+  await page.goto('/')
+  const flow = strToU8(
+    JSON.stringify({
+      triggers: {},
+      actions: { test: { type: 'Compose', inputs: 'abc'.repeat(333_333) } },
+    }),
+  )
+  const input = zipSync(
+    Object.fromEntries(Array.from({ length: 51 }, (_, i) => ['Workflows/test' + i + '.json', flow])),
+    { level: 1 },
+  )
+  await page
+    .getByLabel('Fichier à auditer')
+    .setInputFiles({ name: 'Lot.zip', mimeType: 'application/zip', buffer: Buffer.from(input) })
+  await expect(page.getByRole('alert')).toContainText('32 Mio')
+  const first = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Export LLM' }).click()
+  const primary = (await first).suggestedFilename()
+  expect(primary).toMatch(/^solution-LLM-Lot-\d{4}-\d{2}-\d{2}\.zip$/)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: /flux-02\.zip/ }).click()
+  const zip = await download
+  expect(zip.suggestedFilename()).toBe(primary.replace('.zip', '-flux-02.zip'))
+  const files = unzipSync(await readFile(await zip.path()))
+  expect(Object.keys(files)).toEqual(['flux-02.txt'])
+  expect(new TextDecoder().decode(files['flux-02.txt'])).toContain('Workflows/test50.json')
 })

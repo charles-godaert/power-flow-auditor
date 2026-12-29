@@ -1,3 +1,4 @@
+import type { Revisions } from './revisions'
 import { dataFindings } from './dataRules'
 import { parse } from 'yaml'
 import { decode, type ArchiveEntry } from './archive'
@@ -73,6 +74,7 @@ export function readCanvas(
   fallback: string,
   id: string,
   budget: { remaining: number },
+  revisions?: Revisions,
 ) {
   const modern = entries.some((e) => yaml.test(e.path))
   const files = entries.filter((e) => (modern ? yaml : controls).test(e.path) || metadata.test(e.path))
@@ -134,14 +136,22 @@ export function readCanvas(
     name: safeLabel(name),
     format: modern ? 'pa.yaml' : 'Controls JSON',
     pages: [],
-    sources: index.sources,
+    sources: [],
+    collections: [],
     formulas: 0,
     findings: [],
     score: 100,
     scores: { quality: 100, performance: 100, security: 100, reliability: 100 },
   }
-  analyzeApp(app, pages, index)
-  for (const source of app.sources) source.findings = dataFindings(source)
+  analyzeApp(app, pages, index, revisions)
+  // Le type d'une référence peut être précisé par un ClearCollect sur un autre écran.
+  for (const source of index.sources) {
+    if (source.kind === 'Collection') app.collections.push(source)
+    else {
+      source.findings = dataFindings(source)
+      app.sources.push(source)
+    }
+  }
   if (!app.formulas)
     warnings.push('Aucune formule lisible. Le score ne couvre que la structure de l’application.')
   return { app, warnings }

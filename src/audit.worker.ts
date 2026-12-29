@@ -8,8 +8,9 @@ self.onmessage = async ({ data }: MessageEvent<File | null>) => {
       return
     }
     const bytes = data ? new Uint8Array(await data.arrayBuffer()) : demoZip(true)
-    const result = importSolution(bytes, data?.name ?? 'Démonstration.zip')
-    self.postMessage({ result })
+    const revisions = {}
+    const result = importSolution(bytes, data?.name ?? 'Démonstration.zip', revisions)
+    self.postMessage({ result, revisions })
   } catch (err) {
     // Do not leak native parser errors which might quote imported values.
     self.postMessage({

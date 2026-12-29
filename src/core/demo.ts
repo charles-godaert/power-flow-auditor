@@ -23,14 +23,21 @@ function connector(api: string, operationId: string, parameters: object) {
 const dataverse = 'commondataserviceforapps'
 
 /** Pass through the same ZIP importer and rules as a user-supplied solution. */
-export function demoZip(mixed = false): Uint8Array {
+export function demoZip(mixed = false, previous = false): Uint8Array {
   const sync = workflow(
     'Synchroniser les commandes',
     {
-      Toutes_les_heures: { type: 'Recurrence', recurrence: { frequency: 'Hour', interval: 1 } },
+      Toutes_les_heures: {
+        type: 'Recurrence',
+        recurrence: { frequency: 'Hour', interval: previous ? 4 : 1 },
+      },
     },
     {
-      Lire_les_commandes: connector(dataverse, 'ListRecords', { entityName: 'salesorders' }),
+      Lire_les_commandes: connector(dataverse, 'ListRecords', {
+        entityName: 'salesorders',
+        $select: 'ordernumber,totalamount',
+        ...(previous && { $top: 100 }),
+      }),
       Préparer_le_lot: {
         type: 'Select',
         inputs: {
@@ -169,12 +176,12 @@ export function demoZip(mixed = false): Uint8Array {
     'Workflows/Synchroniser.json': sync,
     'Workflows/Remises.json': pricing,
     'Workflows/Expedition.json': shipping,
-    ...(mixed && { 'CanvasApps/Demandes.msapp': demoApp() }),
+    ...(mixed && { 'CanvasApps/Demandes.msapp': demoApp(previous) }),
   })
 }
 
 // Les mêmes sources YAML et métadonnées imbriquées que dans un export canevas.
-export function demoApp() {
+export function demoApp(previous = false) {
   const sources = [
     {
       Name: 'Demandes',
@@ -190,12 +197,14 @@ export function demoApp() {
                 ID: { type: 'integer', 'x-ms-keyType': 'primary' },
                 Title: { title: 'Objet', type: 'string' },
                 Service: { type: 'string', FromBaseType: false },
-                DateDemande: {
-                  title: 'Date de demande',
-                  FromBaseType: false,
-                  type: 'string',
-                  format: 'date-time',
-                },
+                ...(!previous && {
+                  DateDemande: {
+                    title: 'Date de demande',
+                    FromBaseType: false,
+                    type: 'string',
+                    format: 'date-time',
+                  },
+                }),
                 Traitee: { title: 'Traitée', FromBaseType: false, type: 'boolean' },
               },
             },
@@ -214,7 +223,11 @@ export function demoApp() {
             { LogicalName: 'accountid', IsCustomAttribute: false, AttributeType: 'Uniqueidentifier' },
             { LogicalName: 'name', IsCustomAttribute: false, AttributeType: 'String' },
             { LogicalName: 'pfa_referent', IsCustomAttribute: true, AttributeType: 'Lookup' },
-            { LogicalName: 'pfa_reference', IsCustomAttribute: true, AttributeType: 'String' },
+            {
+              LogicalName: 'pfa_reference',
+              IsCustomAttribute: true,
+              AttributeType: previous ? 'Integer' : 'String',
+            },
             { LogicalName: 'pfa_service', IsCustomAttribute: true, AttributeType: 'String' },
           ],
           ManyToOneRelationships: [
@@ -256,7 +269,7 @@ export function demoApp() {
       - ListeDemandes:
           Control: Gallery@2.15.0
           Properties:
-            Items: =Filter(Demandes, Traitee = false)
+            Items: =${previous ? 'Demandes' : 'Filter(Demandes, Traitee = false)'}
           Children:
             - ObjetDemande:
                 Control: Label
@@ -267,6 +280,7 @@ export function demoApp() {
                 Properties:
                   OnSelect: |-
                     =Patch(Demandes, ThisItem, { Traitee: true });
+                    'Appliquer les remises'.Run(ThisItem.ID);
                     Navigate(FicheClient)
   FicheClient:
     Children:

@@ -10,8 +10,15 @@ export interface Finding {
   recommendation: string
   /** Readable, sanitized path including action name, or flow name for flow-wide findings. */
   path: string
+  stepId?: string
+  location?: Location
 }
+export type Location = { page: string; control: string; property: string }
 export interface Step {
+  table?: { name: string; kind: 'Dataverse' | 'SharePoint'; mode: Usage['mode']; columns: string[] }
+  variables?: string[]
+  child?: string
+  reads?: { stepId: string; column: string }[]
   id: string
   name: string
   type: string
@@ -30,6 +37,7 @@ export interface Assessment {
   scores: Record<Category, number>
 }
 export interface Flow extends Assessment {
+  reference?: string
   steps: Step[]
 }
 export interface Column {
@@ -43,15 +51,14 @@ export interface Column {
   primary?: boolean
   target?: string
 }
-export interface Usage {
-  page: string
-  control: string
-  property: string
+export interface Usage extends Location {
+  columns?: string[]
   mode: 'Lecture' | 'Écriture' | 'Suppression' | 'Liaison'
 }
 export interface DataSource {
   name: string
   logicalName?: string
+  aliases?: string[]
   kind: 'SharePoint' | 'Dataverse' | 'Collection' | 'Autre' | 'Indéterminée'
   inferred: boolean
   columns: Column[]
@@ -65,12 +72,18 @@ export interface CanvasPage {
   destinations: string[]
 }
 export interface CanvasApp extends Assessment {
+  calls?: (Location & { name: string })[]
   pages: CanvasPage[]
   sources: DataSource[]
+  collections: DataSource[]
   formulas: number
   format: 'pa.yaml' | 'Controls JSON'
 }
+export type DataGroup = Pick<CanvasApp, 'id' | 'name' | 'sources'>
 export interface Audit {
+  tables?: DataSource[]
+  version?: string
+  variables?: string[]
   name: string
   flows: Flow[]
   apps?: CanvasApp[]

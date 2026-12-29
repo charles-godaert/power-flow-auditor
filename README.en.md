@@ -17,9 +17,9 @@ The interface is in French. The steps below use the labels you’ll see on scree
 1. Export a solution containing your cloud flows from Power Automate and drop the ZIP into the app without extracting it. To try the app with sample data, select **Essayer la démo** (Try the demo).
 2. Select **Flux** (Flows). In **Constats** (Findings), filter by flow, category or severity. Expand a finding to see the action path, why it was flagged and what to do next.
 3. Compare scores in **Liste des flux** (Flow list). Open **Documentation** to inspect dependencies, branches, connectors and operations.
-4. Choose **Exporter** (Export) to download a Markdown report with Mermaid diagrams or the results as JSON. You can also download each diagram as an SVG or Mermaid source file.
+4. Under **Exporter** (Export), choose **Rapport Markdown** to read findings and diagrams, **Résultats JSON** to process results in a script, or **Export LLM** to download the sources as TXT files. You can also download each diagram as an SVG or Mermaid source file.
 
-The demo builds a sample ZIP in memory with a canvas app, four sources and three flows totaling 18 actions. It uses the same importer as your files. Use the sample only to try the auditor. It isn’t designed for deployment to Power Platform.
+The demo builds a sample ZIP in memory with a canvas app, three sources, one local collection and three flows totaling 18 actions. It uses the same importer as your files. Use the sample only to try the auditor. It isn’t designed for deployment to Power Platform.
 
 ![Sample audit report for the three demo flows](docs/rapport.png)
 
@@ -28,7 +28,7 @@ The demo builds a sample ZIP in memory with a canvas app, four sources and three
 1. Download the `.msapp` file from Power Apps Studio, open a solution ZIP containing apps and flows, or try **Essayer la démo**.
 2. In **Applications** (Apps), open **Constats** (Findings). Rules `APP-01` through `APP-08` flag generic controls, potentially incomplete copies, calls in loops, possible secrets, unhandled errors, unrestricted deletes, navigation on startup and plain HTTP links.
 3. In **Écrans et contrôles** (Screens and controls), choose an app and a screen. The diagram connects screens to sources. The inventory shows controls and the number of properties analyzed. Select a source to inspect its usage.
-4. In **Données** (Data), choose a SharePoint Online list, Dataverse table or collection. **Colonnes et relations** (Columns and relationships) shows technical names, types, keys, required fields and available references. In the demo, follow the link from **Clients** to **Contacts**.
+4. In **Données** (Data), choose a SharePoint Online list or Dataverse table. Local collections stay in **Applications**. You can find `suiviDesDemandesRH` by searching for “suivi des demandes RH” or its exact name. The copy button preserves the original name. **Colonnes et relations** (Columns and relationships) shows technical names, types, keys, required fields and available references. In the demo, follow the link from **Clients** to **Contacts**.
 
 ![Power Apps screen navigation and data sources](docs/application.png)
 
@@ -36,7 +36,7 @@ The demo builds a sample ZIP in memory with a canvas app, four sources and three
 
 ### Choose which columns to display
 
-**Données** (Data) shows custom columns by default. Check **Afficher les colonnes préconfigurées** (Show built-in columns) to include fields such as ID, Title and Created By. The filter applies to the preview, local samples and schema. Exported reports retain all identified columns.
+**Données** (Data) shows custom columns by default. Check **Afficher les colonnes préconfigurées** (Show built-in columns) to include fields such as ID, Title and Created By. The filter applies to the preview, local samples and LLM schema export. The Markdown and JSON reports retain all identified columns.
 
 The auditor uses metadata such as [Dataverse IsCustomAttribute](https://learn.microsoft.com/en-us/dotnet/api/microsoft.xrm.sdk.metadata.attributemetadata?view=dataverse-sdk-latest) and [SharePoint FromBaseType](https://learn.microsoft.com/en-us/previous-versions/office/sharepoint-csom/ee541663%28v%3Doffice.15%29). When unavailable, it estimates origin from technical names. For example, a renamed title field retains the internal name `Title`. Unclassified columns stay hidden until you enable **Origine indéterminée** (Unknown origin). Classification cannot identify who created a column.
 
@@ -47,6 +47,58 @@ The auditor uses metadata such as [Dataverse IsCustomAttribute](https://learn.mi
 The schema is partial. The auditor combines export metadata with Power Fx references such as `Items`, `DataSource`, `ThisItem`, `DataField`, `Filter` and `Patch`. It marks inferred columns. It may miss aliases, dynamic formulas and relationships absent from the export. It never connects to your data sources.
 
 **The three default rows are fictional.** To view your own rows, use **Ouvrir un extrait** (Open a sample) with a UTF-8 CSV with headers (comma, semicolon or tab) or JSON (an array of objects or a `value` array). The grid matches headers to display or technical names. It shows only matching columns and up to 50 rows, 100 columns at a time and 160 characters per cell. Filter columns to see the rest. The sample must be at most 2 MiB. It stays in memory until you change sources or leave the Data tab. Exports exclude both sample and fictional rows.
+
+## Explore dependencies and compare versions
+
+Use **Ctrl + K** or **⌘ + K** to search apps, screens, controls, flows, steps, sources, columns and rule IDs. Use the arrow keys and Enter to open a result. The link in a finding opens the relevant component and highlights the control or step when identified.
+
+The navigation bar stays at the top as you scroll. Select the section name to switch views. Use its arrows or the browser’s Back and Forward buttons to restore filters, expanded findings and column selections. Open the corresponding control from a source usage, or follow a parent block or previous step in the flow inventory. Audit navigation details live in memory. Leaving a source clears its local sample.
+
+Under **Dépendances** (Dependencies), select a component. The left side shows what uses it and the right side shows what it uses. Click a neighbor to center the map on it. In the demo, choose **Demandes**, then **Traitée**. The impact analysis shows the gallery reading the field and the button updating it. Click a row to locate the property. **Données → Colonnes et relations → Voir** opens this analysis directly.
+
+![The discount flow, its calling app and the tables it uses](docs/dependances.png)
+
+**Données** also reads Dataverse tables from `customizations.xml` and `Entity.xml` (32 MiB combined with variable definition XML). Tables without an app appear under **Tables de la solution**. A source mentioned only by a flow may appear on the map without a schema. The map uses names and identifiers visible in formulas and actions. Dynamic references, aliases and ambiguous names can lead to missing or incorrect links. Check usage before dropping a column.
+
+Open the current version and select **Comparer → Choisir la version précédente**. Two views separate changes in the solution from changes in the audit.
+
+- **Composants** (Components) lists additions, edits and removals, even when scores stay the same. Filter by type and expand a component to see **Avant** (Before) and **Après** (After). Select a linked step, control or column to open it in the current report.
+- **Constats** (Findings) shows new and missing findings and score changes. Removing a component can also make a finding disappear.
+
+Try **Essayer la démo → Comparer → Essayer avec une version d’exemple** without uploading a file. The flow now runs every hour instead of every four hours. The app gallery now shows only unprocessed requests.
+
+![Before and after comparison of a gallery property and a flow schedule](docs/comparaison.png)
+
+The comparison covers definitions available in the exports, including data schemas and environment variable definitions. It excludes business records. Expression previews are abbreviated and hide string literals and variable values. The auditor matches names or identifiers. Renames and partial imports may appear as removals.
+
+## Prepare files for Copilot or another LLM
+
+![Export menu with the three formats and their uses](docs/exports.png)
+
+1. Under **Exporter**, select **Export LLM** to start the download immediately. If the audit exceeds its limits, you can still export the source under the error message.
+2. Extract the ZIP. Its filename uses the report title and the local download date, for example `solution-LLM-Commandes-clients-2026-12-29.zip`. Each TXT groups one component type. Empty categories are omitted.
+3. **Review the files before sharing.** Formulas, parameters and any embedded secrets remain visible. Attach only the TXT files needed for your question. The app sends nothing to the LLM.
+
+| File                          | Contents                                                                                           |
+| ----------------------------- | -------------------------------------------------------------------------------------------------- |
+| `applications.txt`            | Canvas app screens, controls, components, Power Fx formulas, properties and data source references |
+| `flux.txt`                    | Flow definitions, triggers, actions, expressions and parameters                                    |
+| `variables-environnement.txt` | Environment variable definitions and values present in the solution files                          |
+| `connexions.txt`              | Connection references and connector mappings                                                       |
+| `tables.txt`                  | Table definitions, relationships and choices                                                       |
+| `solution.txt`                | Manifest and other text-based solution components                                                  |
+
+For each `.msapp`, the export prioritizes [Power Apps sources in Src](https://learn.microsoft.com/en-us/power-apps/maker/canvas-apps/power-apps-yaml). It falls back to legacy JSON controls if there are no `.pa.yaml` sources. Media, editor caches, unrelated CSV and TXT files, local samples and audit results are excluded. Only recognized types and paths are included. For unreadable embedded apps, a notification lists the skipped names, TXT count and total compressed size. The partial ZIP contains no diagnostics. Each `@@` header identifies the original path. JSON is minified, readable YAML is converted to compact JSON and recognized XML sections are grouped by type. This reading format cannot be reimported into Power Platform.
+
+[Microsoft lists free Copilot upload limits](https://support.microsoft.com/en-us/microsoft-365-copilot/file-upload-in-microsoft-copilot) of **50 MB per file** and **20 files per conversation**. Each uncompressed TXT is limited to 50,000,000 UTF-8 bytes including headers. If the flows exceed this limit, the main ZIP contains `flux-01.txt` and a link below the report title downloads the next ZIP. This archive uses the same filename with the suffix `-flux-02.zip` and contains `flux-02.txt`. The same rule applies to every category. Individual components stay intact whenever they fit in a TXT. The upload limit does not guarantee that the model will read all the text.
+
+The export accepts up to 128 MiB of input, 10,000 entries per archive, 20,000 entries overall and 128 MiB of selected decompressed files including embedded apps. Audit limits are separate.
+
+### Export just the schema
+
+Under **Données**, select an app, choose which column origins to include and click **Exporter le schéma LLM**. The resulting `schema-llm.txt` covers all sources in the selected app, regardless of search terms or an open sample. It lists logical names, labels, types, keys, required fields, relationships and origins. For example, the demo’s `pfa_referent` is a custom lookup to `contact`.
+
+The schema export uses the local audit model. It excludes rows, raw formulas, request parameters and original files. Reconstructed schemas can be incomplete.
 
 ## Understand the score
 
@@ -67,7 +119,7 @@ The auditor inspects static definitions. It never runs flows or Power Fx formula
 
 You need a connection for the first visit. The production service worker caches only the site’s assets. Once the cache is ready, you can reopen the app and generate diagrams offline. Updates take effect once you close all tabs running the previous version. Private browsing or storage restrictions may disable the cache.
 
-The browser passes your file to a local Web Worker. It checks limits, reads the definitions and returns a reduced data model to the interface. Exports omit raw inputs, expressions and request URLs. Labels, action paths, control names, table names and column names may still be sensitive. **Review each export before sharing it.**
+The browser passes your file to a local Web Worker. It checks limits, reads the definitions and returns a reduced data model to the interface. The Markdown and JSON reports omit raw inputs, expressions and request URLs. **Export LLM** reads the original file and preserves those values. Labels, action paths, control names, table names and column names may still be sensitive. **Review each export before sharing it.**
 
 The app does not save the report. Select **Nouvel audit** (New audit) to leave the current report. Only your downloads, cached site assets and theme preference persist. As with any static website, the initial page load sends requests to the hosting provider.
 

@@ -14,7 +14,7 @@ Créez une branche depuis `main`. Avec Node.js 24 et npm, lancez `npm ci`, puis 
 
 - Pour une règle, décrivez le risque et la correction proposée dans le [moteur d’analyse](src/core/engine.ts). Ajoutez dans [les tests du moteur](tests/engine.test.ts) un cas qui déclenche la règle et un contre-exemple. Par exemple, `PER-03` doit signaler une lecture `GetItems` sans filtre ni limite et laisser passer la même lecture avec `$top: 10`.
 - Pour Power Apps, les [règles](src/core/appRules.ts) sont appliquées par [l’analyseur Power Fx](src/core/powerfx.ts). Les [tests canevas](tests/canvas.test.ts) construisent de petits exports fictifs. Distinguez les colonnes déclarées des déductions et gardez les lignes des extraits hors du rapport.
-- Pour un changement d’import ou d’export, vérifiez que les fichiers restent dans le navigateur et que les valeurs brutes ne se retrouvent pas dans les rapports. Les [tests Playwright](e2e/audit.spec.ts) montrent comment le vérifier avec une valeur fictive.
+- Pour un changement d’import ou d’export, vérifiez que les fichiers restent dans le navigateur et que les valeurs brutes ne se retrouvent pas dans les rapports. Le ZIP **Export LLM** doit, lui, conserver les valeurs de la solution sans ajouter de constats. Utilisez les [tests de conversion](tests/llm.test.ts) et les [tests Playwright](e2e/audit.spec.ts) avec des valeurs fictives.
 - Si le comportement documenté change, actualisez les README [français](README.md) et [anglais](README.en.md).
 
 ## Vérifier et proposer
@@ -47,7 +47,7 @@ Create a branch from `main`. With Node.js 24 and npm, run `npm ci` and then `npm
 
 - For an audit rule, describe the risk and recommended fix in the [audit engine](src/core/engine.ts). Add both a matching case and a counterexample to the [engine tests](tests/engine.test.ts). For example, `PER-03` should flag a `GetItems` call with no filter or limit and accept the same call with `$top: 10`.
 - For Power Apps, the [Power Fx analyzer](src/core/powerfx.ts) applies the [app rules](src/core/appRules.ts). The [canvas tests](tests/canvas.test.ts) build small fictional exports. Distinguish declared columns from inferred ones and keep sample rows out of reports.
-- For import or export changes, check that files stay in the browser and raw values stay out of reports. The [Playwright tests](e2e/audit.spec.ts) show how to check this with a fictional value.
+- For import or export changes, check that files stay in the browser and raw values stay out of reports. The **Export LLM** ZIP must preserve solution values and exclude audit findings. Use the [conversion tests](tests/llm.test.ts) and [Playwright tests](e2e/audit.spec.ts) with fictional values.
 - If documented behavior changes, update both the [French](README.md) and [English](README.en.md) READMEs.
 
 ### Test and submit

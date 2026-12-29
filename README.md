@@ -15,9 +15,9 @@ Auditez vos flux cloud Power Automate et vos applications canevas Power Apps. D�
 1. Dans Power Automate, exportez une solution contenant vos flux cloud, puis déposez le ZIP intact dans l’application. Pour un essai sans données métier, sélectionnez **Essayer la démo**.
 2. Sélectionnez **Flux**. Dans **Constats**, filtrez par flux, axe ou gravité. Dépliez une ligne pour voir son chemin, le motif du signalement et la recommandation.
 3. Dans **Liste des flux**, comparez les notes. Dans **Documentation**, inspectez les dépendances, les branches, les connecteurs et les opérations.
-4. **Exporter** propose un rapport Markdown avec diagrammes Mermaid et un fichier JSON de résultats. Chaque diagramme est aussi disponible en SVG ou en source Mermaid.
+4. Dans **Exporter**, choisissez **Rapport Markdown** pour lire les constats et les diagrammes, **Résultats JSON** pour traiter les résultats dans un script ou **Export LLM** pour télécharger les sources au format TXT. Chaque diagramme est aussi disponible en SVG ou en source Mermaid.
 
-La démo crée en mémoire une archive synthétique avec une application canevas, quatre sources et trois flux totalisant 18 actions. Elle passe par le même import que les fichiers utilisateur. Elle ne sert pas au déploiement dans Power Platform.
+La démo crée en mémoire une archive synthétique avec une application canevas, trois sources, une collection locale et trois flux totalisant 18 actions. Elle passe par le même import que les fichiers utilisateur. Elle ne sert pas au déploiement dans Power Platform.
 
 ![Exemple de rapport sur les trois flux de démonstration](docs/rapport.png)
 
@@ -26,7 +26,7 @@ La démo crée en mémoire une archive synthétique avec une application canevas
 1. Dans Power Apps Studio, téléchargez l’application canevas au format `.msapp`. Vous pouvez aussi déposer une solution ZIP contenant plusieurs applications et des flux, ou choisir **Essayer la démo**.
 2. Dans **Applications**, ouvrez **Constats**. Les règles `APP-01` à `APP-08` localisent les contrôles génériques, les copies potentiellement incomplètes, les appels en boucle, les secrets potentiels, les erreurs non traitées, les suppressions sans restriction, la navigation au démarrage et les liens HTTP.
 3. Dans **Écrans et contrôles**, choisissez une application et un écran. Le diagramme relie les écrans aux sources. La liste montre les contrôles et les propriétés analysées. Sélectionnez une source pour voir ses usages.
-4. Dans **Données**, choisissez une liste SharePoint Online, une table Dataverse ou une collection. **Colonnes et relations** indique les noms techniques, les types, les clés, les champs obligatoires et les références disponibles. Dans la démo, suivez le lien de **Clients** vers **Contacts**.
+4. Dans **Données**, choisissez une liste SharePoint Online ou une table Dataverse. Les collections locales restent dans **Applications**. Pour retrouver une source comme `suiviDesDemandesRH`, cherchez « suivi des demandes RH » ou son nom exact. Le bouton de copie conserve le nom d’origine. **Colonnes et relations** indique les noms techniques, les types, les clés, les champs obligatoires et les références disponibles. Dans la démo, suivez le lien de **Clients** vers **Contacts**.
 
 ![Carte de navigation entre les écrans et les sources Power Apps](docs/application.png)
 
@@ -34,7 +34,7 @@ La démo crée en mémoire une archive synthétique avec une application canevas
 
 ### Choisir les colonnes affichées
 
-**Données** affiche par défaut les colonnes personnalisées. Cochez **Afficher les colonnes préconfigurées** pour retrouver, par exemple, les champs ID, Titre et Créé par. La sélection agit sur l’aperçu, les extraits locaux et le schéma. Les rapports exportés conservent toutes les colonnes identifiées.
+**Données** affiche par défaut les colonnes personnalisées. Cochez **Afficher les colonnes préconfigurées** pour retrouver, par exemple, les champs ID, Titre et Créé par. La sélection agit sur l’aperçu, les extraits locaux et l’export du schéma LLM. Les rapports Markdown et JSON conservent toutes les colonnes identifiées.
 
 L’auditeur utilise notamment les attributs [IsCustomAttribute de Dataverse](https://learn.microsoft.com/en-us/dotnet/api/microsoft.xrm.sdk.metadata.attributemetadata?view=dataverse-sdk-latest) et [FromBaseType de SharePoint](https://learn.microsoft.com/en-us/previous-versions/office/sharepoint-csom/ee541663%28v%3Doffice.15%29). Quand ils manquent, il estime l’origine à partir du nom technique. Le titre renommé d’une liste garde ainsi son nom interne `Title`. Les champs non classés restent masqués jusqu’à l’activation de **Origine indéterminée**. Ce classement ne permet pas de connaître l’auteur de la colonne.
 
@@ -45,6 +45,58 @@ L’auditeur utilise notamment les attributs [IsCustomAttribute de Dataverse](ht
 Le schéma est partiel. L’auditeur combine les métadonnées de l’export avec les références Power Fx, notamment `Items`, `DataSource`, `ThisItem`, `DataField`, `Filter` et `Patch`. Il indique les colonnes déduites. Les alias, les formules dynamiques et les relations absentes de l’export peuvent échapper à la détection. Les connexions ne sont jamais ouvertes.
 
 **Les trois lignes par défaut sont fictives.** Pour afficher vos propres lignes, choisissez **Ouvrir un extrait** avec un CSV UTF-8 à en-têtes (virgule, point-virgule ou tabulation) ou un JSON (tableau d’objets ou propriété `value`). La grille associe les en-têtes aux noms techniques ou affichés. Elle garde les colonnes communes et montre jusqu’à 50 lignes, 100 colonnes à la fois et 160 caractères par cellule. Filtrez les colonnes pour voir les autres. L’extrait de 2 Mio maximum reste en mémoire dans cette vue. Changer de source ou quitter l’onglet Données le retire. Aucun extrait ni exemple n’entre dans les exports.
+
+## Explorer les dépendances et comparer deux versions
+
+La recherche globale (**Ctrl + K** ou **⌘ + K**) retrouve les applications, écrans, contrôles, flux, étapes, sources, colonnes et règles. Utilisez les flèches et Entrée pour ouvrir un résultat. Le lien dans chaque constat ouvre l’élément concerné et met en évidence le contrôle ou l’étape quand il est identifié.
+
+La barre de navigation reste accessible en haut de l’écran lorsque vous faites défiler le rapport. Cliquez sur le nom de la rubrique pour en changer. Utilisez les flèches de la barre ou du navigateur pour revenir aux filtres, aux constats dépliés et à la colonne choisie. Depuis les usages d’une source, ouvrez le contrôle correspondant. Dans l’inventaire d’un flux, cliquez sur le nom du bloc ou de l’étape précédente pour y accéder. L’historique de l’audit reste en mémoire et les extraits locaux sont effacés en quittant la source.
+
+Dans **Dépendances**, sélectionnez un composant. À gauche figurent les composants qui l’utilisent, à droite ceux dont il dépend. Cliquez sur un voisin pour recentrer la carte. Dans la démo, choisissez **Demandes**, puis **Traitée**. L’analyse d’impact montre la lecture dans la galerie et l’écriture dans le bouton. Cliquez sur une ligne pour retrouver la propriété correspondante. **Données → Colonnes et relations → Voir** mène directement à cette analyse.
+
+![Carte du flux Appliquer les remises, de son application appelante et des tables utilisées](docs/dependances.png)
+
+**Données** lit également les définitions de tables Dataverse dans `customizations.xml` et `Entity.xml` (32 Mio cumulés avec les définitions XML de variables). Les tables sans application apparaissent dans **Tables de la solution**. Une source uniquement citée par un flux peut figurer sur la carte sans schéma disponible. La carte exploite les noms et identifiants visibles dans les formules et les actions. Une référence dynamique, un alias ou un nom ambigu peut masquer un lien ou produire une correspondance incorrecte. Vérifiez les usages avant de supprimer une colonne.
+
+Ouvrez la version actuelle, puis **Comparer → Choisir la version précédente**. Deux vues séparent les changements de la solution de ceux de l’audit.
+
+- **Composants** montre les ajouts, modifications et retraits, même à score identique. Filtrez par type et dépliez un composant pour comparer les valeurs **Avant** et **Après**. Cliquez sur un élément encore présent pour retrouver l’étape, le contrôle ou la colonne dans le rapport.
+- **Constats** regroupe les nouveaux constats, ceux qui ont disparu et les écarts de score. La suppression d’un composant peut faire disparaître un constat.
+
+Pour essayer sans fichier, choisissez **Essayer la démo → Comparer → Essayer avec une version d’exemple**. Le flux passe d’une exécution toutes les quatre heures à une exécution par heure. Dans l’application, la galerie filtre désormais les demandes non traitées.
+
+![Comparaison des propriétés d’une galerie et de la fréquence d’un flux](docs/comparaison.png)
+
+La comparaison porte sur les définitions disponibles dans les exports, y compris les schémas de données et les définitions de variables d’environnement. Elle exclut les lignes métier. Les expressions sont abrégées, les chaînes de texte et les valeurs des variables sont masquées. Le rapprochement utilise les noms ou identifiants. Un renommage ou un import partiel peut apparaître comme un retrait.
+
+## Préparer des fichiers pour Copilot ou un autre LLM
+
+![Menu Exporter avec les trois formats et leurs usages](docs/exports.png)
+
+1. Dans **Exporter**, cliquez sur **Export LLM**. Le téléchargement démarre immédiatement. Si l’audit dépasse ses limites, l’export reste disponible sous le message d’erreur.
+2. Décompressez le ZIP. Son nom reprend celui du rapport et la date locale du téléchargement, par exemple `solution-LLM-Commandes-clients-2026-12-29.zip`. Les fichiers TXT regroupent les sources par type de composant. Seules les rubriques présentes sont créées.
+3. **Vérifiez les fichiers avant tout partage.** Les formules, paramètres et secrets éventuels restent lisibles. Joignez uniquement les TXT nécessaires à votre question. L’application n’envoie rien au LLM.
+
+| Fichier                       | Contenu                                                                                                         |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `applications.txt`            | Écrans, contrôles, composants, formules Power Fx, propriétés et références aux sources des applications canevas |
+| `flux.txt`                    | Définitions des flux, déclencheurs, actions, expressions et paramètres                                          |
+| `variables-environnement.txt` | Définitions et valeurs de variables présentes dans les fichiers de la solution                                  |
+| `connexions.txt`              | Références de connexion et correspondances des connecteurs                                                      |
+| `tables.txt`                  | Définitions des tables, relations et choix                                                                      |
+| `solution.txt`                | Manifeste et autres composants textuels de la solution                                                          |
+
+Pour chaque `.msapp`, l’export privilégie les [sources Power Apps dans Src](https://learn.microsoft.com/fr-fr/power-apps/maker/canvas-apps/power-apps-yaml). Il utilise les anciens contrôles JSON en l’absence de sources `.pa.yaml`. Les médias, caches de l’éditeur, CSV et TXT annexes, extraits locaux et résultats d’audit sont exclus. Seuls les types et emplacements reconnus sont repris. Si une application imbriquée est illisible, la notification indique son nom, le nombre de TXT produits et la taille compressée totale. L’export partiel ne contient aucun diagnostic. Les en-têtes `@@` identifient les fichiers d’origine. Le JSON est minifié, le YAML lisible est converti en JSON compact et les blocs XML connus sont regroupés par type. Cet export de lecture ne permet pas de réimporter une solution dans Power Platform.
+
+[Microsoft indique pour Copilot gratuit](https://support.microsoft.com/fr-fr/microsoft-365-copilot/file-upload-in-microsoft-copilot) jusqu’à **50 Mo par fichier** et **20 fichiers par conversation**. Le plafond s’applique au TXT décompressé, en-têtes compris, soit 50 000 000 octets UTF-8. Si les flux dépassent ce plafond, le premier ZIP contient `flux-01.txt` et un lien sous le titre du rapport permet de télécharger la suite. Cette archive reprend le même nom avec le suffixe `-flux-02.zip` et contient `flux-02.txt`. La même règle s’applique à chaque rubrique. Un composant individuel reste entier s’il tient dans un TXT. La taille acceptée au chargement ne garantit pas que le modèle lise tout le texte.
+
+L’export accepte jusqu’à 128 Mio en entrée, 10 000 entrées par archive, 20 000 entrées au total et 128 Mio décompressés pour les fichiers sélectionnés, applications incluses. Les limites de l’audit sont distinctes.
+
+### Obtenir uniquement le schéma
+
+Dans **Données**, sélectionnez une application, choisissez les origines de colonnes à inclure et cliquez sur **Exporter le schéma LLM**. Le fichier `schema-llm.txt` décrit toutes les sources de cette application, indépendamment de la recherche et de l’extrait ouvert. Il contient les noms techniques, libellés, types, clés, champs obligatoires, relations et indications d’origine. Par exemple, `pfa_referent` est une référence personnalisée vers `contact` dans la démo.
+
+Le schéma utilise le modèle d’audit local. Les lignes, les formules brutes, les paramètres d’appel et les fichiers d’origine sont exclus. Les schémas reconstitués peuvent être incomplets.
 
 ## Interpréter le score
 
@@ -65,7 +117,7 @@ Le moteur examine la définition statique. Il n’exécute ni flux ni formule Po
 
 Le premier chargement du site nécessite une connexion. Le service worker de production précache uniquement les ressources du site. Une fois le cache initialisé, l’application peut être rouverte hors connexion, y compris pour générer un diagramme. Une mise à jour prend effet après fermeture des onglets de la version précédente. La navigation privée ou les restrictions de stockage peuvent désactiver ce cache.
 
-Le navigateur transmet le fichier à un Web Worker local. Celui-ci vérifie les limites, lit les définitions et renvoie un modèle réduit à l’interface. Les entrées brutes, les expressions et les URL d’appel sont exclues des exports. Les libellés, chemins d’actions, noms de contrôles, de tables et de colonnes peuvent être confidentiels. **Relisez chaque export avant de le partager.**
+Le navigateur transmet le fichier à un Web Worker local. Celui-ci vérifie les limites, lit les définitions et renvoie un modèle réduit à l’interface. Les rapports Markdown et JSON excluent les entrées brutes, les expressions et les URL d’appel. **Export LLM** relit le fichier original et conserve ces valeurs. Les libellés, chemins d’actions, noms de contrôles, de tables et de colonnes peuvent être confidentiels. **Relisez chaque export avant de le partager.**
 
 Le rapport n’est pas enregistré par l’application. **Nouvel audit** quitte le rapport courant. Seuls les fichiers que vous téléchargez, le cache des ressources statiques et la préférence de thème persistent. Comme pour tout site statique, le chargement initial entraîne des requêtes vers l’hébergeur.
 

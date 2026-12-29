@@ -71,6 +71,10 @@ export const originLabels = {
   unknown: 'Indéterminée',
 }
 
+export function included(c: Column, standard: boolean, unknown: boolean) {
+  return c.origin === 'custom' || (c.origin === 'standard' ? standard : unknown)
+}
+
 export function declaredOrigin(field: Fields): Column['origin'] {
   // Dataverse représente notamment les images par un champ modifiable et des attributs techniques associés.
   const generated =

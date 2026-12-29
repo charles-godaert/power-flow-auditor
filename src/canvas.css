@@ -34,28 +34,54 @@
   background: var(--soft);
   overflow-wrap: anywhere;
 }
+.page-links .badge {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
 .data-layout {
   display: grid;
-  grid-template-columns: 215px minmax(0, 1fr);
+  grid-template-columns: minmax(245px, 27%) minmax(0, 1fr);
   gap: 24px;
   align-items: start;
 }
+.source-picker .search {
+  margin-bottom: 10px;
+}
+.source-picker,
+.source-detail,
+.source-list button > span {
+  min-width: 0;
+}
 .source-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
-  max-height: 620px;
+  max-height: min(620px, 65dvh);
   overflow: auto;
+  scrollbar-width: thin;
 }
 .source-list button {
-  padding: 12px;
+  padding: 12px 13px;
   display: flex;
-  gap: 10px;
+  gap: 11px;
   border-radius: 10px;
   text-align: left;
   color: var(--text);
   border: 1px solid var(--line);
   overflow-wrap: anywhere;
   min-width: 0;
+}
+.source-list b {
+  display: block;
+  font-weight: 650;
+  line-height: 1.4;
+  margin-bottom: 3px;
+  text-wrap: pretty;
+}
+.source-list .no-sources {
+  color: var(--muted);
+  padding: 12px;
+  font-size: 13px;
 }
 .source-list button:hover {
   background: var(--faint);
@@ -64,9 +90,10 @@
   color: var(--brand);
   background: var(--soft);
   border-color: var(--dashes);
+  box-shadow: inset 3px 0 var(--brand);
 }
 .source-list svg {
-  margin-top: 3px;
+  margin-top: 1px;
   flex-shrink: 0;
 }
 .apps small {
@@ -77,12 +104,37 @@
 }
 .data-title {
   overflow-wrap: anywhere;
+  gap: 6px 10px;
 }
 .data-title h3 {
-  font-size: 20px;
+  font-size: 21px;
   letter-spacing: -0.03em;
+  line-height: 1.3;
+  text-wrap: balance;
 }
-.data-title span,
+.data-title > small,
+.source-original {
+  flex-basis: 100%;
+}
+.source-original {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  min-width: 0;
+}
+.source-original code {
+  user-select: all;
+}
+.source-original button {
+  padding: 5px;
+  border-radius: 6px;
+}
+.source-original button:hover {
+  background: var(--soft);
+}
+.source-kind,
 .access {
   font-size: 12px;
   font-weight: 600;
@@ -155,7 +207,11 @@
   max-width: 280px;
   min-width: 110px;
   width: max-content;
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
+}
+.data-scroll .link {
+  text-align: left;
+  max-width: 100%;
 }
 .data-scroll th {
   position: sticky;
@@ -182,9 +238,6 @@
   font-size: 13px;
   overflow-wrap: anywhere;
 }
-.usage-list > div > span:last-child {
-  flex: 1;
-}
 .access {
   background: var(--soft);
   color: var(--brand);
@@ -203,13 +256,10 @@
     gap: 18px;
   }
   .source-list {
-    display: flex;
-    overflow: auto;
-    padding-bottom: 4px;
+    grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+    max-height: min(240px, 32dvh);
   }
   .source-list button {
-    flex: 0 0 auto;
-    max-width: 215px;
     padding: 8px 12px;
   }
 }
