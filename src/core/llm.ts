@@ -7,7 +7,15 @@ export const filesPerBatch = 20
 // Budget de lecture local indépendant des limites de l'audit et de Copilot.
 export const maxSourceBytes = 128 * 1024 * 1024
 export type SchemaRequest = { app: DataGroup; standard: boolean; unknown: boolean }
-export type LlmRequest = { file: File | null; name?: string; date: Date } | SchemaRequest
+export type ExportChoice = { id: string; group: string; name: string }
+export type ZipRequest = {
+  file: File | null
+  name?: string
+  date: Date
+  selection?: string[]
+  catalog?: boolean
+}
+export type LlmRequest = ZipRequest | SchemaRequest
 export interface LlmResult {
   file: Blob
   filename: string

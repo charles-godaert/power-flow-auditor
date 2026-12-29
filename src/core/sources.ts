@@ -1,3 +1,4 @@
+import { siteKey } from './revisions'
 import { declaredOrigin } from './columns'
 import { fields, safeLabel, str, type Fields } from './labels'
 import type { Column, DataSource, Usage } from './model'
@@ -114,6 +115,8 @@ export class SourceIndex {
         [type, row.ApiId, row.ConnectorId, row.DatasetName, row.ConnectorName].map(str).join(' '),
       )
       const source = this.add(name, kind, false, str(row.LogicalName) || str(row.EntitySetName))
+      if (source.kind === 'SharePoint')
+        source.site = siteKey(row.DatasetName ?? row.DataSetName ?? row.dataset)
       const aliases = [row.EntitySetName, row.TableName]
         .map(str)
         .filter(Boolean)

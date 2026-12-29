@@ -15,7 +15,13 @@ export interface Finding {
 }
 export type Location = { page: string; control: string; property: string }
 export interface Step {
-  table?: { name: string; kind: 'Dataverse' | 'SharePoint'; mode: Usage['mode']; columns: string[] }
+  table?: {
+    site?: string
+    name: string
+    kind: 'Dataverse' | 'SharePoint'
+    mode: Usage['mode']
+    columns: string[]
+  }
   variables?: string[]
   child?: string
   reads?: { stepId: string; column: string }[]
@@ -56,6 +62,7 @@ export interface Usage extends Location {
   mode: 'Lecture' | 'Écriture' | 'Suppression' | 'Liaison'
 }
 export interface DataSource {
+  site?: string
   name: string
   logicalName?: string
   aliases?: string[]

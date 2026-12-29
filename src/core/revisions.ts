@@ -2,7 +2,40 @@ import { fields, isRecord, safeLabel, sensitiveKey, type Fields } from './labels
 
 // Empreintes locales de comparaison uniquement, hors des rapports et des exports.
 // Normaliser l'ordre des clés pour ignorer les reformattages JSON.
-export type FieldRevision = { name: string; stamp: string; preview?: string }
+export type FieldRevision = {
+  name: string
+  stamp: string
+  preview?: string
+  literals?: string[]
+  names?: string[]
+  assignments?: string[]
+}
+// Les valeurs ne sortent pas du worker. Seule leur nature sert à la revue de migration.
+export function literalKinds(value: unknown) {
+  const types = new Set<string>()
+  function scan(v: unknown, key: string, depth: number) {
+    if (depth > 32 || !v) return
+    if (typeof v === 'object') {
+      for (const [k, item] of Object.entries(v)) scan(item, k, depth + 1)
+      return
+    }
+    if (typeof v !== 'string') return
+    if (/https?:\/\//i.test(v)) types.add('URL')
+    if (v.includes('@') && /[\w.+-]{1,120}@[\w.-]{1,250}\.[a-z]{2,}/i.test(v))
+      types.add('Adresse e-mail')
+    if (/\b[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\b/i.test(v)) types.add('Identifiant GUID')
+    if (
+      /^(table|dataset|siteAddress|environment|subscriptionId|tenantId|listId|resourceGroupName)$/i.test(
+        key,
+      ) &&
+      !v.includes('@')
+    )
+      types.add('Paramètre fixe · ' + key)
+    if (sensitiveKey(key) && !v.startsWith('@')) types.add('Valeur sensible possible')
+  }
+  scan(value, '', 0)
+  return [...types]
+}
 export type Revisions = Record<string, FieldRevision[]>
 export function revision(value: unknown) {
   const text = JSON.stringify(value, (_, v) =>
@@ -59,7 +92,21 @@ function settingPreview(key: string, value: unknown) {
   }
 }
 
+export function siteKey(raw: unknown) {
+  if (typeof raw !== 'string' || !raw.trim() || raw.startsWith('@')) return
+  return revision(raw.trim().replace(/\/+$/, '').toLowerCase())
+}
+const units: Record<string, string> = {
+  Second: 'seconde',
+  Minute: 'minute',
+  Hour: 'heure',
+  Day: 'jour',
+  Week: 'semaine',
+  Month: 'mois',
+  Year: 'an',
+}
 const names: Record<string, string> = {
+  metadata: 'Métadonnées',
   recurrence: 'Récurrence',
   frequency: 'Fréquence',
   interval: 'Intervalle',
@@ -100,11 +147,27 @@ export function stepRevisions(action: Fields) {
         return
       }
     }
-    result.push({ name: parts.join(' · '), stamp: revision(value), preview: settingPreview(key, value) })
+    let preview = settingPreview(key, value)
+    const frequency = fields(action.recurrence).frequency
+    if (
+      key === 'interval' &&
+      path[0] === 'Récurrence' &&
+      preview &&
+      typeof frequency === 'string' &&
+      Object.hasOwn(units, frequency)
+    ) {
+      const unit = units[frequency]
+      preview += ' ' + unit + (Number(value) > 1 && unit !== 'mois' ? 's' : '')
+    }
+    result.push({ name: parts.join(' · '), stamp: revision(value), preview })
   }
   for (const [key, value] of Object.entries(action)) {
+    if (key === 'cases')
+      for (const [branch, body] of Object.entries(fields(value))) {
+        append(['Cas'], branch, fields(body).case ?? null)
+      }
     // Les branches et leurs actions sont comparées séparément.
-    if (['actions', 'else', 'cases', 'default', 'runAfter', 'type', 'metadata'].includes(key)) continue
+    if (['actions', 'else', 'cases', 'default', 'runAfter', 'type'].includes(key)) continue
     if (key === 'inputs' && isRecord(value) && Object.keys(value).length <= 100) {
       for (const [name, v] of Object.entries(value)) {
         if (name === 'host') {
@@ -117,5 +180,7 @@ export function stepRevisions(action: Fields) {
       }
     } else append([], key, value)
   }
+  const literals = literalKinds([action.inputs, action.expression, action.foreach])
+  if (literals.length && result.length) result[0].literals = literals
   return result
 }

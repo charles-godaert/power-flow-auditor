@@ -1,3 +1,4 @@
+import { siteKey } from './revisions'
 import { fields, str, safeLabel, type Fields } from './labels'
 import type { Step } from './model'
 
@@ -9,11 +10,17 @@ function literal(value: unknown) {
   return clean === '[masqué]' ? '' : clean
 }
 
+export type ColumnRead = { step: string; column: string; fromLoop?: boolean }
 export function references(
   step: Step,
   action: Fields,
-  reads: Map<Step, { step: string; column: string }[]>,
+  reads: Map<Step, ColumnRead[]>,
+  loops: Map<string, string>,
 ) {
+  if (/^foreach$/i.test(step.type)) {
+    const loop = /^@\{?(?:outputs|body)\(\s*'([^']{1,200})'\s*\)/i.exec(str(action.foreach))
+    if (loop) loops.set(step.id, safeLabel(loop[1]))
+  }
   const inputs = fields(action.inputs)
   const params = fields(inputs.parameters)
   const connector = step.connector || ''
@@ -53,7 +60,13 @@ export function references(
       : /create|update|patch|post|upsert|add/i.test(op) && !step.trigger
         ? 'Écriture'
         : 'Lecture'
-    step.table = { name: table, kind, mode, columns: [...cols] }
+    step.table = {
+      site: kind === 'SharePoint' ? siteKey(params.dataset) : undefined,
+      name: table,
+      kind,
+      mode,
+      columns: [...cols],
+    }
   }
   const child = literal(fields(inputs.host).workflowReferenceName)
   if (child && /^workflow$/i.test(step.type)) step.child = child
@@ -62,6 +75,17 @@ export function references(
     if (depth > 32 || variables.size >= 100) return
     if (typeof v === 'string' && v.includes('@')) {
       if (v.startsWith('@') || v.includes('@{')) {
+        for (const [, loop, field] of v.matchAll(
+          /\b(?:items\(\s*'([^']{1,200})'\s*\)|item\(\))\??\['([\w]{1,200})'\]/gi,
+        )) {
+          const list = reads.get(step) ?? []
+          if (list.length >= 500) break
+          const column = literal(field)
+          if (column) {
+            list.push({ step: loop ? safeLabel(loop) : '', column, fromLoop: true })
+            reads.set(step, list)
+          }
+        }
         for (const [, name, field] of v.matchAll(
           /\b(?:body|outputs)\(\s*'([^']{1,200})'\s*\)\??\['(?:body\/)?([\w]{1,200})'\]/gi,
         )) {
@@ -82,16 +106,27 @@ export function references(
   }
   visit(action.inputs)
   visit(action.expression)
+  visit(action.foreach)
   if (variables.size) step.variables = [...variables]
 }
 
 // Une étape peut consulter une colonne renvoyée par une étape antérieure.
-export function resolveReads(steps: Step[], reads: Map<Step, { step: string; column: string }[]>) {
+export function resolveReads(steps: Step[], reads: Map<Step, ColumnRead[]>, loops: Map<string, string>) {
   const sources = new Map<string, Step | null>()
   for (const s of steps) sources.set(s.name, sources.has(s.name) ? null : s)
+  const byId = new Map(steps.map((s) => [s.id, s]))
   for (const [consumer, refs] of reads) {
     for (const ref of refs) {
-      const source = sources.get(ref.step)
+      let key = ref.step
+      if (ref.fromLoop) {
+        const name = key
+        let parent = byId.get(consumer.parentId ?? '')
+        while (parent && (name ? parent.name !== name : !/^foreach$/i.test(parent.type)))
+          parent = byId.get(parent.parentId ?? '')
+        if (!parent || !loops.has(parent.id)) continue
+        key = loops.get(parent.id)!
+      }
+      const source = sources.get(key)
       if (!source?.table) continue
       consumer.reads ??= []
       consumer.reads.push({ stepId: source.id, column: ref.column })

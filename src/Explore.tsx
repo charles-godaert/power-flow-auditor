@@ -19,6 +19,8 @@ import {
   type Destination,
   type Link,
 } from './core/explore'
+import Graph from './Graph'
+import { useView } from './navigation'
 import { displayName } from './core/labels'
 import './explore.css'
 
@@ -277,7 +279,8 @@ export function DependencyMap({
   go: Navigate
   remember: Navigate
 }) {
-  const nodes = [...explorer.nodes.values()]
+  const { view, visit } = useView()
+  const nodes = useMemo(() => [...explorer.nodes.values()], [explorer])
   const initial = target?.scope === 'map' ? explorer.nodes.get(target.id) : undefined
   const node =
     initial ??
@@ -305,93 +308,121 @@ export function DependencyMap({
           <p>Choisissez un composant ou suivez un lien pour explorer ses usages.</p>
         </div>
       </div>
-      <div className="map-pickers">
-        <label>
-          Composant
-          <select value={node.id} onChange={(e) => select(explorer.nodes.get(e.target.value)!)}>
-            {Object.keys(icons).map((kind) => {
-              const list = nodes.filter((n) => n.kind === kind)
-              return (
-                !!list.length && (
-                  <optgroup label={kind} key={kind}>
-                    {list.map((n) => (
-                      <option key={n.id} value={n.id}>
-                        {n.name} · {n.subtitle}
-                      </option>
-                    ))}
-                  </optgroup>
-                )
-              )
-            })}
-          </select>
-        </label>
-        {node.kind === 'Données' && (
-          <label>
-            Colonne
-            <select
-              disabled={!node.columns.size}
-              value={column}
-              onChange={(e) => {
-                remember({ scope: 'map', id: node.id, column: e.target.value })
-              }}
-            >
-              <option value="">
-                {node.columns.size ? 'Toutes les colonnes' : 'Aucune colonne identifiée'}
-              </option>
-              {[...node.columns].map((c) => (
-                <option key={c} value={c}>
-                  {labels.has(c) && labels.get(c) !== c ? labels.get(c) + ' · ' : ''}
-                  {c}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
+      <div className="vtools graph-tabs">
+        <button
+          className="chip"
+          aria-pressed={!view.graph}
+          onClick={() => view.graph && visit({ ...view, graph: false })}
+        >
+          Impact par composant
+        </button>
+        <button
+          className="chip"
+          aria-pressed={!!view.graph}
+          onClick={() => !view.graph && visit({ ...view, graph: true })}
+        >
+          Vue graphique
+        </button>
       </div>
-      <div className="network" key={node.id + column}>
-        <Neighbors nodes={direct.map((e) => e.from)} title="Utilisé par" select={select} />
-        <ArrowRight />
-        <div className="focal">
-          <NodeLabel node={node} />
-          {column && <code>{column}</code>}
-          {selected && (
-            <button
-              className="link"
-              onClick={() => go(selected.scope === 'data' ? { ...selected, column } : selected)}
-            >
-              Ouvrir <ArrowUpRight />
-            </button>
-          )}
-        </div>
-        <ArrowRight />
-        <Neighbors nodes={outgoing.map((e) => e.to)} title="Utilise" select={select} />
-      </div>
-      <div className="impact" key={node.id + '-' + column}>
-        <h3>Analyse d’impact</h3>
-        <p>
-          En cas de modification de <strong>{column || node.name}</strong>, vérifiez les usages suivants.
-        </p>
-        <h4>Usages directs · {direct.length}</h4>
-        {!direct.length && <p>Aucun usage direct identifié dans les fichiers analysés.</p>}
-        <AccessList links={direct} go={go} />
-        {!!indirect.length && (
-          <>
-            <h4>Composants indirectement concernés · {indirect.length}</h4>
-            <AccessList links={indirect} go={go} via />
-          </>
-        )}
-        {!!other && <p>Autres accès à la source sans référence explicite à cette colonne · {other}</p>}
-        {!!outgoing.length && (
-          <>
-            <h4>Dépendances de ce composant · {outgoing.length}</h4>
-            <AccessList links={outgoing} go={go} out />
-          </>
-        )}
-        <p className="caption">
-          Liens repérés dans l’export. Les références dynamiques et les composants externes peuvent
-          échapper à l’analyse.
-        </p>
-      </div>
+      {view.graph ? (
+        <Graph
+          nodes={nodes}
+          choose={(n) => visit({ ...view, graph: false, target: { scope: 'map', id: n.id } }, 'target')}
+        />
+      ) : (
+        <>
+          <div className="map-pickers">
+            <label>
+              Composant
+              <select value={node.id} onChange={(e) => select(explorer.nodes.get(e.target.value)!)}>
+                {Object.keys(icons).map((kind) => {
+                  const list = nodes.filter((n) => n.kind === kind)
+                  return (
+                    !!list.length && (
+                      <optgroup label={kind} key={kind}>
+                        {list.map((n) => (
+                          <option key={n.id} value={n.id}>
+                            {n.name} · {n.subtitle}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )
+                  )
+                })}
+              </select>
+            </label>
+            {node.kind === 'Données' && (
+              <label>
+                Colonne
+                <select
+                  disabled={!node.columns.size}
+                  value={column}
+                  onChange={(e) => {
+                    remember({ scope: 'map', id: node.id, column: e.target.value })
+                  }}
+                >
+                  <option value="">
+                    {node.columns.size ? 'Toutes les colonnes' : 'Aucune colonne identifiée'}
+                  </option>
+                  {[...node.columns].map((c) => (
+                    <option key={c} value={c}>
+                      {labels.has(c) && labels.get(c) !== c ? labels.get(c) + ' · ' : ''}
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+          <div className="network" key={node.id + column}>
+            <Neighbors nodes={direct.map((e) => e.from)} title="Utilisé par" select={select} />
+            <ArrowRight />
+            <div className="focal">
+              <NodeLabel node={node} />
+              {column && <code>{column}</code>}
+              {selected && (
+                <button
+                  className="link"
+                  onClick={() => go(selected.scope === 'data' ? { ...selected, column } : selected)}
+                >
+                  Ouvrir <ArrowUpRight />
+                </button>
+              )}
+            </div>
+            <ArrowRight />
+            <Neighbors nodes={outgoing.map((e) => e.to)} title="Utilise" select={select} />
+          </div>
+          <div className="impact" key={node.id + '-' + column}>
+            <h3>Analyse d’impact</h3>
+            <p>
+              En cas de modification de <strong>{column || node.name}</strong>, vérifiez les usages
+              suivants.
+            </p>
+            <h4>Usages directs · {direct.length}</h4>
+            {!direct.length && <p>Aucun usage direct identifié dans les fichiers analysés.</p>}
+            <AccessList links={direct} go={go} />
+            {!!indirect.length && (
+              <>
+                <h4>Composants indirectement concernés · {indirect.length}</h4>
+                <AccessList links={indirect} go={go} via />
+              </>
+            )}
+            {!!other && (
+              <p>Autres accès à la source sans référence explicite à cette colonne · {other}</p>
+            )}
+            {!!outgoing.length && (
+              <>
+                <h4>Dépendances de ce composant · {outgoing.length}</h4>
+                <AccessList links={outgoing} go={go} out />
+              </>
+            )}
+            <p className="caption">
+              Liens repérés dans l’export. Les références dynamiques et les composants externes peuvent
+              échapper à l’analyse.
+            </p>
+          </div>
+        </>
+      )}
     </section>
   )
 }

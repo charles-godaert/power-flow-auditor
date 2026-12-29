@@ -1,5 +1,5 @@
 import { includeDataverse } from './dataverse'
-import type { Revisions } from './revisions'
+import { revision, type Revisions } from './revisions'
 import { fileLabel, solutionName } from './solutionName'
 import { decode, zipIndex } from './archive'
 import { readCanvas, hasCanvasSource } from './canvas'
@@ -110,7 +110,12 @@ export function importSolution(bytes: Uint8Array, filename: string, revisions?: 
     const files =
       workflows.length || manifest || attemptedApps
         ? workflows
-        : json.filter((entry) => !/(^|\/)(manifest|connectionsMap|apisMap)\.json$/i.test(entry.path))
+        : json.filter(
+            (entry) =>
+              !/(^|\/)(manifest|connectionsMap|apisMap|deploymentsettings|environment[_-]?variable[_-]?values?)\.json$/i.test(
+                entry.path,
+              ),
+          )
     if (files.length > MAX_FLOWS) throw new Error(tooMany)
     if (files.some((file) => file.size > MAX_JSON)) throw new Error(tooLarge)
     if (files.reduce((sum, file) => sum + file.size, 0) > MAX_JSON_TOTAL)
@@ -129,7 +134,25 @@ export function importSolution(bytes: Uint8Array, filename: string, revisions?: 
       'Sélectionnez une solution .zip, un flux .json ou une application .msapp ou .pa.yaml.',
     )
   }
-  if (!audit.flows.length && !audit.apps?.length && !audit.tables?.length) {
+  // Lier les sites dans cet audit sans exposer leurs URL ni leurs empreintes.
+  const sites = new Map<string, string>()
+  function anonymize(item: { site?: string }) {
+    if (!item.site) return
+    if (!sites.has(item.site)) sites.set(item.site, 'Site ' + (sites.size + 1))
+    item.site = sites.get(item.site)
+  }
+  for (const a of audit.apps ?? [])
+    for (const [i, s] of a.sources.entries())
+      if (s.kind === 'SharePoint') {
+        if (revisions)
+          revisions[a.id + '/source/' + i] = [
+            { name: 'Site SharePoint', stamp: s.site ?? '' },
+            { name: 'Liste SharePoint', stamp: revision(s.aliases ?? []) },
+          ]
+        anonymize(s)
+      }
+  for (const f of audit.flows) for (const step of f.steps) if (step.table) anonymize(step.table)
+  if (!audit.flows.length && !audit.apps?.length && !audit.tables?.length && !audit.variables?.length) {
     if (invalidApps)
       throw new Error(
         'Application canevas illisible ou limites dépassées. Réenregistrez le fichier .msapp dans Power Apps Studio ou vérifiez les sources Src/*.pa.yaml.',

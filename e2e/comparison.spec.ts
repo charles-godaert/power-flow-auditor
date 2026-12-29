@@ -17,13 +17,13 @@ test('les modifications de la solution restent lisibles indépendamment des cons
   const flow = page.locator('.delta').filter({ hasText: 'Synchroniser les commandes' })
   await flow.locator('summary').click()
   await expect(flow.locator('.diff-line').filter({ hasText: 'Intervalle' })).toContainText(
-    'Avant4Après1',
+    'Avant4 heuresAprès1 heure',
   )
   await flow.getByText('Toutes_les_heures').click()
   await expect(page.locator('.inventory .highlight')).toContainText('Toutes les heures')
   await page.goBack()
   await expect(flow.locator('.diff-line').first()).toBeVisible()
-  await page.getByLabel('Type de composant').selectOption('Données')
+  await page.locator('.category-counts').getByRole('button', { name: 'Données · 2' }).click()
   await expect(page.locator('.delta')).toHaveCount(2)
   await page.locator('.delta').filter({ hasText: 'Clients' }).locator('summary').click()
   await expect(page.locator('.diff-line .before')).toContainText('Nombre')

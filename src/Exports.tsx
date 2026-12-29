@@ -11,20 +11,20 @@ import {
   X,
 } from 'lucide-react'
 import { download } from './catalog'
-import { type LlmRequest, type LlmResult } from './core/llm'
+import { type ExportChoice, type LlmRequest, type LlmResult } from './core/llm'
 import { markdown } from './core/documentation'
 import type { Audit, DataGroup } from './core/model'
 
 const failure = 'Export impossible. Vérifiez le fichier source et les limites indiquées dans le guide.'
-function prepare(request: LlmRequest, done: (result: LlmResult[] | null) => void) {
+function prepare<T = LlmResult>(request: LlmRequest, done: (result: T[] | null) => void) {
   let worker: Worker | undefined
-  function finish(result: LlmResult[] | null) {
+  function finish(result: T[] | null) {
     worker?.terminate()
     done(result)
   }
   try {
     worker = new Worker(new URL('./llm.worker.ts', import.meta.url), { type: 'module' })
-    worker.onmessage = ({ data }: MessageEvent<LlmResult[] | null>) => finish(data)
+    worker.onmessage = ({ data }: MessageEvent<T[] | null>) => finish(data)
     worker.onerror = () => finish(null)
     worker.postMessage(request)
   } catch {
@@ -140,11 +140,12 @@ export default function ExportMenu({ file, audit }: { file: File | null; audit?:
     })
   }, [request])
 
-  function exportZip() {
+  const [custom, customize] = useState(false)
+  function exportZip(selection?: string[]) {
     close()
     notify('')
     setExtra([])
-    setRequest({ file, name: audit?.name, date: new Date() })
+    setRequest({ file, name: audit?.name, date: new Date(), selection })
   }
 
   return (
@@ -197,7 +198,7 @@ export default function ExportMenu({ file, audit }: { file: File | null; audit?:
                 </span>
                 <code>.json</code>
               </button>
-              <button disabled={!!request} onClick={exportZip}>
+              <button disabled={!!request} onClick={() => exportZip()}>
                 <FileArchive />
                 <span>
                   <strong>Export LLM</strong>
@@ -208,13 +209,34 @@ export default function ExportMenu({ file, audit }: { file: File | null; audit?:
                 </span>
                 <code>.zip</code>
               </button>
+              <button
+                className="custom-zip"
+                disabled={!!request}
+                onClick={() => {
+                  close()
+                  customize(true)
+                }}
+              >
+                <ChevronDown />
+                <strong>Choisir les composants du ZIP</strong>
+              </button>
             </div>
           )}
         </div>
       ) : (
-        <button className="button secondary" onClick={exportZip} disabled={!!request}>
+        <button className="button secondary" onClick={() => exportZip()} disabled={!!request}>
           <FileArchive /> Export LLM
         </button>
+      )}
+      {custom && (
+        <ZipPicker
+          file={file}
+          close={() => customize(false)}
+          save={(selection) => {
+            customize(false)
+            exportZip(selection)
+          }}
+        />
       )}
       {notice && (
         <div
@@ -258,5 +280,140 @@ export default function ExportMenu({ file, audit }: { file: File | null; audit?:
         </div>
       )}
     </>
+  )
+}
+
+const groups: Record<string, string> = {
+  applications: 'Applications',
+  flux: 'Flux',
+  tables: 'Données',
+  connexions: 'Connexions',
+  'variables-environnement': 'Variables d’environnement',
+  solution: 'Solution',
+}
+function ZipPicker({
+  file,
+  close,
+  save,
+}: {
+  file: File | null
+  close: () => void
+  save: (selection: string[]) => void
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const [choices, setChoices] = useState<ExportChoice[] | null>()
+  const [selected, select] = useState(new Set<string>())
+  const [query, search] = useState('')
+  const [limit, more] = useState(60)
+  useEffect(() => {
+    const el = ref.current!
+    el.showModal()
+    const stop = prepare<ExportChoice>({ file, date: new Date(), catalog: true }, (items) => {
+      setChoices(items)
+      select(new Set(items?.map((c) => c.id)))
+    })
+    return () => {
+      stop()
+      el.close()
+    }
+  }, [file])
+  function update(items: ExportChoice[], checked: boolean) {
+    const next = new Set(selected)
+    for (const c of items)
+      if (checked) next.add(c.id)
+      else next.delete(c.id)
+    select(next)
+  }
+  const filtered =
+    choices?.filter((c) => c.name.toLowerCase().includes(query.trim().toLowerCase())) ?? []
+  return (
+    <dialog ref={ref} className="zip-picker" aria-labelledby="zip-title" onCancel={close}>
+      <div className="vrow">
+        <h2 id="zip-title">Personnaliser le ZIP</h2>
+        <button className="icon-btn" onClick={close} aria-label="Annuler">
+          <X />
+        </button>
+      </div>
+      <p>
+        Choisissez les fichiers sources par catégorie. Un fichier peut regrouper plusieurs définitions.
+        Les valeurs et secrets éventuels restent visibles.
+      </p>
+      {!choices?.length ? (
+        <p role="status">{choices === undefined ? 'Lecture des composants…' : failure}</p>
+      ) : (
+        <>
+          <div className="vrow">
+            <input
+              className="vinput"
+              type="search"
+              aria-label="Filtrer les fichiers"
+              placeholder="Rechercher un fichier…"
+              value={query}
+              onChange={(e) => {
+                search(e.target.value)
+                more(60)
+              }}
+            />
+            <button className="link" onClick={() => update(filtered, true)}>
+              Tout cocher
+            </button>
+            <button className="link" onClick={() => update(filtered, false)}>
+              Tout décocher
+            </button>
+          </div>
+          <div className="zip-list">
+            {Object.entries(groups).map(([key, title]) => {
+              const list = filtered.filter((c) => c.group === key)
+              if (!list.length) return null
+              const count = list.filter((c) => selected.has(c.id)).length
+              return (
+                <section key={key}>
+                  <label>
+                    <input
+                      ref={(el) => {
+                        if (el) el.indeterminate = count > 0 && count < list.length
+                      }}
+                      type="checkbox"
+                      checked={count === list.length}
+                      onChange={(e) => update(list, e.target.checked)}
+                    />
+                    <b>{title}</b> {count} / {list.length}
+                  </label>
+                  {list.slice(0, limit).map((c) => (
+                    <label key={c.id}>
+                      <input
+                        type="checkbox"
+                        checked={selected.has(c.id)}
+                        onChange={(e) => update([c], e.target.checked)}
+                      />
+                      {c.name}
+                    </label>
+                  ))}
+                  {list.length > limit && (
+                    <button className="link" onClick={() => more(limit + 60)}>
+                      Afficher la suite
+                    </button>
+                  )}
+                </section>
+              )
+            })}
+            {!filtered.length && <p>Aucun fichier trouvé.</p>}
+          </div>
+          <div className="vrow">
+            <span>
+              {selected.size} sur {choices.length} sélectionnés
+            </span>
+            <button
+              className="button primary"
+              disabled={!selected.size}
+              onClick={() => save([...selected])}
+            >
+              <Download />
+              Télécharger le ZIP
+            </button>
+          </div>
+        </>
+      )}
+    </dialog>
   )
 }

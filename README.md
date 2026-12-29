@@ -10,6 +10,17 @@ Auditez vos flux cloud Power Automate et vos applications canevas Power Apps. D�
 
 ![Accueil de Power Platform Auditor avec la zone d’import et les quatre axes de contrôle](docs/accueil.png)
 
+## Prendre en main la solution
+
+Les solutions mixtes s’ouvrent sur **Vue d’ensemble**. Pour un composant isolé, ouvrez cet onglet depuis son rapport. La démo permet de tester les outils sans importer de données métier.
+
+- **Synthèse** rassemble les constats prioritaires, les connecteurs, les variables et les composants les plus utilisés. Sélectionnez **Tables Dataverse** ou **Listes SharePoint** pour ouvrir une source. Les totaux incluent les sources repérées uniquement dans les flux, dont le schéma peut manquer.
+- **Power Fx** retrouve les fonctions, variables, propriétés et contrôles. Cliquez sur un résultat pour accéder à son emplacement. Les aperçus sont abrégés et les chaînes de texte sont masquées.
+- **À vérifier** repère les valeurs en dur, appels non résolus, écrans sans navigation entrante, variables et collections sans lecture et sources sans usage identifié. Les références dynamiques ou externes peuvent manquer. Confirmez chaque cas avant de supprimer quoi que ce soit.
+- **Mise en production** propose des vérifications manuelles adaptées au rapport. Cochez les vérifications réalisées, puis téléchargez **Documentation fonctionnelle** pour conserver leur état avec les écrans, étapes, sources et interactions. Les coches restent en mémoire le temps de l’audit. Aucune action sur un environnement n’est exécutée.
+
+![Synthèse de la solution de démonstration](docs/synthese.png)
+
 ## Auditer des flux Power Automate
 
 1. Dans Power Automate, exportez une solution contenant vos flux cloud, puis déposez le ZIP intact dans l’application. Pour un essai sans données métier, sélectionnez **Essayer la démo**.
@@ -58,10 +69,16 @@ Dans **Dépendances**, sélectionnez un composant. À gauche figurent les compos
 
 **Données** lit également les définitions de tables Dataverse dans `customizations.xml` et `Entity.xml` (32 Mio cumulés avec les définitions XML de variables). Les tables sans application apparaissent dans **Tables de la solution**. Une source uniquement citée par un flux peut figurer sur la carte sans schéma disponible. La carte exploite les noms et identifiants visibles dans les formules et les actions. Une référence dynamique, un alias ou un nom ambigu peut masquer un lien ou produire une correspondance incorrecte. Vérifiez les usages avant de supprimer une colonne.
 
+Dans **Dépendances → Vue graphique**, déplacez la carte et utilisez le zoom pour suivre les liens. Les flèches vont du composant vers ce qu’il utilise. La carte affiche jusqu’à 80 composants à la fois. Une recherche parcourt tout le rapport et garde les voisins directs dans la limite des places disponibles. Cliquez sur une carte pour examiner l’impact.
+
+![Carte des composants et de leurs dépendances](docs/graphe.png)
+
 Ouvrez la version actuelle, puis **Comparer → Choisir la version précédente**. Deux vues séparent les changements de la solution de ceux de l’audit.
 
 - **Composants** montre les ajouts, modifications et retraits, même à score identique. Filtrez par type et dépliez un composant pour comparer les valeurs **Avant** et **Après**. Cliquez sur un élément encore présent pour retrouver l’étape, le contrôle ou la colonne dans le rapport.
 - **Constats** regroupe les nouveaux constats, ceux qui ont disparu et les écarts de score. La suppression d’un composant peut faire disparaître un constat.
+
+Recherchez une étape ou une propriété, filtrez par catégorie et masquez les différences de métadonnées et d’origine des colonnes. Les exports **Markdown** et **JSON** du comparatif couvrent les deux vues et toutes les différences, même filtrées. Le schéma XML Dataverse prime sur les propriétés correspondantes du cache Power Apps. Les sites SharePoint identifiés sont distingués par des numéros locaux, sans exposer leurs URL.
 
 Pour essayer sans fichier, choisissez **Essayer la démo → Comparer → Essayer avec une version d’exemple**. Le flux passe d’une exécution toutes les quatre heures à une exécution par heure. Dans l’application, la galerie filtre désormais les demandes non traitées.
 
@@ -70,6 +87,8 @@ Pour essayer sans fichier, choisissez **Essayer la démo → Comparer → Essaye
 La comparaison porte sur les définitions disponibles dans les exports, y compris les schémas de données et les définitions de variables d’environnement. Elle exclut les lignes métier. Les expressions sont abrégées, les chaînes de texte et les valeurs des variables sont masquées. Le rapprochement utilise les noms ou identifiants. Un renommage ou un import partiel peut apparaître comme un retrait.
 
 ## Préparer des fichiers pour Copilot ou un autre LLM
+
+**Exporter → Export LLM** télécharge directement l’ensemble. Pour un envoi ciblé, utilisez **Choisir les composants du ZIP**. Sélectionnez les fichiers par catégorie. Chaque application MSAPP est regroupée et un fichier source peut inclure plusieurs définitions. Vérifiez le contenu avant de le transmettre. Un document JSON isolé sans définition de flux est refusé.
 
 ![Menu Exporter avec les trois formats et leurs usages](docs/exports.png)
 

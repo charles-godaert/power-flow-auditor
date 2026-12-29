@@ -1,4 +1,4 @@
-import { revision, type FieldRevision, type Revisions } from './revisions'
+import { literalKinds, revision, type FieldRevision, type Revisions } from './revisions'
 import { classifyColumns } from './columns'
 import { appRules } from './appRules'
 import { penalties } from './engine'
@@ -45,6 +45,7 @@ for (const name of ['remove', 'removeif']) calls.set(name, 'Suppression')
 // chaînes ne peuvent pas devenir des noms de sources ni simuler un appel.
 function tokenize(text: string) {
   const tokens: string[] = []
+  const literals = new Set<string>()
   let secret = false,
     http = false
   const parts =
@@ -54,6 +55,7 @@ function tokenize(text: string) {
     if (tokens.length > 20000) throw new RangeError()
     if (part.startsWith('"')) {
       const value = part.slice(1, -1)
+      for (const kind of literalKinds(value)) literals.add(kind)
       if (embeddedSecret.test(value) || (value.trim() && sensitiveKey(identifier(tokens.at(-2)))))
         secret = true
       if (/^http:\/\//i.test(value) && /^(launch|download)$/i.test(tokens.at(-2) ?? '')) http = true
@@ -67,7 +69,7 @@ function tokenize(text: string) {
       tokens.splice(-3, 2)
     } else tokens.push(part)
   }
-  return { tokens, secret, http }
+  return { tokens, secret, http, literals: [...literals] }
 }
 function identifier(token?: string) {
   if (!token || token.length > 200) return ''
@@ -203,12 +205,17 @@ function inspectFormula(
 ) {
   const property = safeLabel(rawProperty)
   const propertyKey = property.toLowerCase()
-  const { tokens: t, secret, http } = tokenize(formula)
+  const { tokens: t, secret, http, literals } = tokenize(formula)
   if (changes) {
     // Réutiliser les jetons qui excluent déjà les chaînes et commentaires Power Fx.
     let preview: string | undefined
-    if (!secret && !sensitiveKey(property) && t[0] === '=' && t.length <= 100) {
-      const tokens = t.slice(1).map((token) => {
+    if (
+      !secret &&
+      !sensitiveKey(property) &&
+      (t[0] === '=' || app.format === 'Controls JSON') &&
+      t.length <= 100
+    ) {
+      const tokens = t.slice(t[0] === '=' ? 1 : 0).map((token) => {
         if (token === '"') return '«…»'
         if (/^\d+$/.test(token)) return token.length <= 3 ? token : '…'
         return /^[\p{L}_']/u.test(token) ? safeLabel(token) : token
@@ -218,9 +225,36 @@ function inspectFormula(
         .replace(/\s+([,;)\]}.])/g, '$1')
         .replace(/([(\[{.])\s+/g, '$1')
         .replace(/([\p{L}\d_]) \(/gu, '$1(')
-      if (text !== '«…»' && text.length <= 240) preview = text
+      if (text !== '«…»' && text.length <= 240)
+        preview = text
+          .replace(/([<>!]) =/g, '$1=')
+          .replaceAll('< >', '<>')
+          .replaceAll('& &', '&&')
+          .replaceAll('| |', '||')
     }
-    changes.push({ name: property, stamp: revision(formula), preview })
+    const names = new Set<string>(),
+      assignments = new Set<string>()
+    if (!secret && !sensitiveKey(property))
+      for (let i = 0; i < t.length; i++) {
+        const symbol = identifier(t[i])
+        if (!symbol) continue
+        const label = safeLabel(symbol)
+        if (label === '[masqué]') continue
+        if (t[i - 1] === '(' && /^(Set|ClearCollect|Collect|Clear)$/i.test(t[i - 2] ?? ''))
+          assignments.add(label)
+        else if (t[i + 1] === ':' && t[i - 1] === '{' && /^UpdateContext$/i.test(t[i - 3] ?? ''))
+          assignments.add(label)
+        else names.add(label)
+      }
+    if (secret) literals.push('Valeur sensible possible')
+    changes.push({
+      name: property,
+      stamp: revision(formula),
+      preview,
+      names: [...names],
+      assignments: [...assignments],
+      literals,
+    })
   }
   const usage = (mode: Mode): Usage => ({ page: page.name, control, property, mode })
   const columns = new Map<DataSource, Set<string>>()

@@ -1,5 +1,6 @@
-import { useMemo } from 'react'
+import { useState, useMemo } from 'react'
 import {
+  LayoutDashboard,
   ArrowLeft,
   Network,
   GitCompareArrows,
@@ -32,6 +33,9 @@ import { GlobalSearch, DependencyMap, type Navigate } from './Explore'
 import Comparison from './Comparison'
 import { Navigation, useReportNavigation, useView, type Tab } from './navigation'
 import ReportBar from './ReportBar'
+import Overview from './Overview'
+import { insights } from './core/insights'
+import './workspace.css'
 
 type Props = {
   currentVersion: Snapshot
@@ -165,17 +169,43 @@ export default function Report({ currentVersion, file, reset, rules }: Props) {
   const explorer = useMemo(() => explore(audit), [audit])
   const groups = dataGroups(audit)
   const { flows, apps = [] } = audit
-  const nav = useReportNavigation(apps.length ? 'apps' : flows.length ? 'flows' : 'data')
+  const info = useMemo(() => insights(currentVersion, explorer), [currentVersion, explorer])
+  const [checked, check] = useState<number[]>([])
+  const mixed =
+    Number(!!apps.length) +
+      Number(!!flows.length) +
+      Number(!!audit.tables?.length) +
+      Number(!!audit.variables?.length) >
+    1
+  const nav = useReportNavigation(
+    mixed
+      ? 'overview'
+      : apps.length
+        ? 'apps'
+        : flows.length
+          ? 'flows'
+          : groups.length
+            ? 'data'
+            : 'overview',
+  )
   const { view, switchScope, go, visit } = nav
   const { scope, target, selected } = view
   const current = apps.find((a) => a.id === selected) ?? apps[0]
-  const group = groups.find((a) => a.id === selected) ?? groups[0]
+  const group =
+    groups.find((a) => a.id === selected) ?? groups.find((a) => a.sources.length) ?? groups[0]
   const source = target?.scope === 'data' ? target.index : 0
   const sources = groups.reduce((n, a) => n + a.sources.length, 0)
   const sections = [
+    {
+      key: 'overview',
+      title: 'Vue d’ensemble',
+      sub: 'Bilan et outils',
+      count: 0,
+      Icon: LayoutDashboard,
+    },
     { key: 'apps', title: 'Applications', sub: 'Power Apps', count: apps.length, Icon: PanelsTopLeft },
     { key: 'flows', title: 'Flux', sub: 'Power Automate', count: flows.length, Icon: Workflow },
-    { key: 'data', title: 'Données', sub: 'Sources et relations', count: sources, Icon: Database },
+    { key: 'data', title: 'Données', sub: 'Schémas', count: sources, Icon: Database },
     {
       key: 'map',
       title: 'Dépendances',
@@ -185,10 +215,14 @@ export default function Report({ currentVersion, file, reset, rules }: Props) {
     },
   ] as const
   const available = sections.filter(
-    (s) => s.key === 'map' || (s.key === 'data' ? groups.length : s.count),
+    (s) => s.key === 'overview' || s.key === 'map' || (s.key === 'data' ? groups.length : s.count),
   )
   const flow = flows.find((f) => f.id === selected) ?? flows[0]
   function contextName() {
+    if (scope === 'overview')
+      return { summary: 'Synthèse', fx: 'Power Fx', review: 'À vérifier', deploy: 'Mise en production' }[
+        view.overview ?? 'summary'
+      ]
     if (scope === 'data')
       return view.checks ? 'Constats sur les données' : (group.sources[source]?.name ?? group.name)
     if (scope === 'map') return target ? explorer.nodes.get(target.id)?.name : 'Carte et impact'
@@ -279,7 +313,7 @@ export default function Report({ currentVersion, file, reset, rules }: Props) {
                 {title}
                 <small>{sub}</small>
               </span>
-              <b>{count}</b>
+              {key !== 'overview' && <b>{count}</b>}
             </button>
           ))}
         </div>
@@ -291,11 +325,19 @@ export default function Report({ currentVersion, file, reset, rules }: Props) {
         <div hidden={scope !== 'compare'}>
           <Comparison demo={!file} current={currentVersion} go={go} close={closeComparison} />
         </div>
-        {scope === 'compare' ? null : scope === 'map' ? (
+        {scope === 'compare' ? null : scope === 'overview' ? (
+          <Overview
+            snapshot={currentVersion}
+            info={info}
+            explorer={explorer}
+            checked={checked}
+            check={check}
+          />
+        ) : scope === 'map' ? (
           <DependencyMap
             explorer={explorer}
             target={target}
-            remember={(target) => visit({ scope: 'map', target })}
+            remember={(target) => visit({ scope: 'map', target, graph: false })}
             go={go}
           />
         ) : scope === 'data' ? (

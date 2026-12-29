@@ -4,6 +4,7 @@ import { ArrowUp, ChevronDown, ChevronLeft, ChevronRight, Search } from 'lucide-
 import type { Scope, View } from './navigation'
 
 const titles = {
+  overview: 'Vue d’ensemble',
   apps: 'Applications',
   flows: 'Flux',
   data: 'Données',

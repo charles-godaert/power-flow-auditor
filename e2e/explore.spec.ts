@@ -5,6 +5,7 @@ import { demoZip } from '../src/core/demo'
 test('recherche globale, impact par colonne et accès au contrôle ou à l’étape', async ({ page }) => {
   await page.goto('/')
   await page.getByText('Essayer la démo').click()
+  await page.locator('.scope.apps').click()
   await page.locator('.issue').filter({ hasText: 'APP-05' }).locator('summary').click()
   await page.getByRole('button', { name: 'Voir le contrôle' }).click()
   await expect(page.locator('.highlight')).toContainText('Button1')

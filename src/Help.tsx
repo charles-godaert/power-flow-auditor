@@ -70,6 +70,17 @@ export function Help({ panel, close }: { panel: Panel; close: () => void }) {
             </p>
             <h3>3. Vérifiez le rapport</h3>
             <p>
+              La <strong>Vue d’ensemble</strong> résume les composants et les usages. Ouvrez{' '}
+              <strong>Power Fx</strong> pour rechercher une fonction ou une variable puis retrouver le
+              contrôle correspondant. Dans <strong>À vérifier</strong>, confirmez les valeurs fixes et
+              les éléments potentiellement inutilisés. Un usage dynamique peut échapper à la détection.
+            </p>
+            <p>
+              <strong>Mise en production</strong> permet de cocher les contrôles réalisés. La{' '}
+              <strong>Documentation fonctionnelle</strong> inclut leur état et une description de la
+              solution au format Markdown. Les coches sont effacées au prochain audit.
+            </p>
+            <p>
               Commencez par les alertes critiques. Dépliez chaque constat pour localiser l’action et
               consulter la correction proposée. L’onglet Documentation permet d’examiner le diagramme et
               les étapes de chaque flux.
@@ -102,7 +113,9 @@ export function Help({ panel, close }: { panel: Panel; close: () => void }) {
             <p>
               Dans <strong>Dépendances</strong>, choisissez un composant puis, si besoin, une colonne. La
               carte montre qui utilise le composant et ce qu’il utilise. Sélectionnez un usage pour le
-              localiser. Les références dynamiques peuvent manquer.
+              localiser. La <strong>Vue graphique</strong> montre jusqu’à 80 composants à la fois.
+              Filtrez, zoomez ou déplacez la carte puis ouvrez un composant pour voir son impact. Les
+              références dynamiques peuvent manquer.
             </p>
             <p>
               <strong>Données</strong> présente aussi les tables Dataverse définies dans la solution,
@@ -118,6 +131,11 @@ export function Help({ panel, close }: { panel: Panel; close: () => void }) {
               actuelle.
             </p>
             <p>
+              Recherchez une propriété ou une étape, masquez les changements techniques ou dépliez les
+              résultats. Les exports Markdown et JSON de la comparaison contiennent toutes les
+              différences détectées, indépendamment des filtres.
+            </p>
+            <p>
               Dans <strong>Constats</strong>, vérifiez les écarts de score et les constats nouveaux ou
               disparus. Un retrait peut provenir d’un renommage ou d’un import incomplet. Pour essayer
               les deux vues, ouvrez la démo puis choisissez{' '}
@@ -126,7 +144,9 @@ export function Help({ panel, close }: { panel: Panel; close: () => void }) {
             <h3>6. Préparez une question pour un LLM</h3>
             <p>
               Dans <strong>Exporter</strong>, choisissez <strong>Export LLM</strong> pour télécharger le
-              ZIP. Une notification récapitule le nombre de TXT, la taille compressée et les applications
+              ZIP complet. Pour limiter le contenu, utilisez{' '}
+              <strong>Choisir les composants du ZIP</strong> et sélectionnez les fichiers par catégorie.
+              Une notification récapitule le nombre de TXT, la taille compressée et les applications
               ignorées. Les CSV et TXT annexes sont exclus. Chaque TXT regroupe un type de composant.
               Au-delà de {textBytes / 1_000_000} Mo par TXT, des liens vers les ZIP supplémentaires
               apparaissent sous le titre. Copilot accepte jusqu’à {filesPerBatch} fichiers par
@@ -138,9 +158,10 @@ export function Help({ panel, close }: { panel: Panel; close: () => void }) {
               <p>{prompt}</p>
             </details>
             <p>
-              Si l’audit dépasse ses limites, l’export reste accessible sous le message d’erreur. Il
-              accepte jusqu’à 128 Mio en entrée, 20 000 entrées au total et 128 Mio décompressés pour les
-              fichiers sélectionnés, applications incluses.
+              Si l’audit dépasse ses limites, l’export peut rester accessible sous le message d’erreur.
+              Les JSON sans définition de flux sont exclus. Il accepte jusqu’à 128 Mio en entrée, 20 000
+              entrées au total et 128 Mio décompressés pour les fichiers sélectionnés, applications
+              incluses.
             </p>
             <p>
               Dans <strong>Données</strong>, <strong>Exporter le schéma LLM</strong> couvre toutes les

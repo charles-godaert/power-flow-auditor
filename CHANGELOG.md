@@ -1,5 +1,23 @@
 # Journal des versions · Changelog
 
+## [v1.3.0](https://github.com/charles-godaert/power-flow-auditor/releases/tag/v1.3.0) — 2026-12-29
+
+### Français
+
+- La synthèse ouvre les composants prioritaires, les sources et les usages les plus fréquents. La carte globale propose recherche, filtres, déplacement et zoom.
+- L’explorateur Power Fx recherche les fonctions et variables. La revue signale les valeurs fixes et les éléments potentiellement inutilisés. La documentation fonctionnelle Markdown inclut la liste de vérifications avant mise en production.
+- La comparaison ajoute les totaux par type, la recherche, le masquage des différences techniques, le dépliage groupé, les unités de fréquence et les rapports Markdown et JSON.
+- Le moteur distingue les sites SharePoint, suit les lectures dans les boucles et prend en compte les schémas Dataverse, les conditions Switch et les valeurs des variables d’environnement. Renommer un ZIP de sources conserve la correspondance entre les versions. Un import invalide conserve la dernière comparaison réussie.
+- La recherche de sources et le retour après un nouvel audit sont corrigés. Le ZIP LLM accepte une sélection de fichiers, signale les applications sans sources et refuse les JSON isolés sans flux.
+
+### English
+
+- The overview links to priority findings, sources and frequently used components. The global dependency graph supports search, filters, panning and zoom.
+- Search Power Fx functions and variables, review hardcoded values and potentially unused components, and export a functional Markdown guide with the deployment checklist.
+- Compare versions with category totals, search, technical change filters, group expansion, recurrence units and Markdown or JSON reports.
+- The analyzer distinguishes SharePoint sites, follows loop reads and checks Dataverse schemas, Switch conditions and environment variable values. Renaming a source ZIP or loading an invalid comparison file no longer disrupts comparisons.
+- Improved data source filtering and history across audits. Custom LLM exports select files, report missing app sources and reject standalone JSON without a flow.
+
 ## v1.2.0 · GitHub Pages — 2026-12-29
 
 ### Français
