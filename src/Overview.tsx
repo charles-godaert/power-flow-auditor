@@ -2,6 +2,11 @@ import { useState } from 'react'
 import {
   ArrowUpRight,
   FileText,
+  ClipboardCheck,
+  ChevronDown,
+  ArrowLeft,
+  Copy,
+  Unlink,
   CodeXml,
   ListChecks,
   LayoutDashboard,
@@ -15,6 +20,7 @@ import {
   TriangleAlert,
   ScanSearch,
 } from 'lucide-react'
+import Recipe, { type useRecipe } from './Recipe'
 import { normalize, type Explorer } from './core/explore'
 import { functionalGuide, type Entry, type Insights } from './core/insights'
 import type { Snapshot } from './core/compare'
@@ -24,7 +30,8 @@ import { levels } from './catalog'
 
 function Rows({ items, empty, step = 5 }: { items: Entry[]; empty: string; step?: number }) {
   const { go } = useView()
-  const [n, set] = useState(step)
+  const [count, set] = useState(step)
+  const n = Math.max(step, count)
   return (
     <>
       {!items.length && <p className="subtle">{empty}</p>}
@@ -77,7 +84,9 @@ export default function Overview({
   info,
   checked,
   check,
+  run,
 }: {
+  run: ReturnType<typeof useRecipe>
   snapshot: Snapshot
   explorer: Explorer
   info: Insights
@@ -109,8 +118,14 @@ export default function Overview({
       detail: n.subtitle,
       target: n.target ?? { scope: 'map' as const, id: n.id },
     }))
-  const overview = (overview: View['overview']) => visit({ ...view, overview })
-  const reviewCount = info.unused.length + info.fixed.length + info.unresolved.length
+  const overview = (overview: View['overview']) =>
+    visit({ ...view, overview, limit: undefined, recipe: false })
+  const reviewCount =
+    info.unused.length +
+    info.fixed.length +
+    info.unresolved.length +
+    info.delegation.length +
+    info.duplicates.length
   return (
     <section className="card overview-panel">
       <div className="vrow">
@@ -223,7 +238,27 @@ export default function Overview({
       )}
       {tab === 'fx' && (
         <>
-          <h2>Explorateur Power Fx</h2>
+          <div className="vrow">
+            <h2>Explorateur Power Fx</h2>
+            <div className="vtools">
+              {!!info.duplicates.length && (
+                <button
+                  className="chip"
+                  onClick={() => visit({ scope: 'overview', overview: 'review', review: 'duplicates' })}
+                >
+                  Formules répétées · {info.duplicates.length}
+                </button>
+              )}
+              {!!info.delegation.length && (
+                <button
+                  className="chip"
+                  onClick={() => visit({ scope: 'overview', overview: 'review', review: 'delegation' })}
+                >
+                  Délégation · {info.delegation.length}
+                </button>
+              )}
+            </div>
+          </div>
           <p className="subtle">
             Recherchez une propriété, un contrôle, une fonction ou une variable. Les aperçus abrègent les
             expressions et masquent les chaînes de texte.
@@ -271,24 +306,28 @@ export default function Overview({
           )}
         </>
       )}
-      {tab === 'review' && (
+      {tab === 'review' && <Review info={info} hasApps={!!audit.apps?.length} />}
+      {tab === 'deploy' && view.recipe && (
         <>
-          <h2>Points à vérifier</h2>
-          <p className="subtle">
-            Ces indices sont hors score. Confirmez les usages dynamiques et les références externes avant
-            toute suppression. Les valeurs fixes sont masquées.
-          </p>
-          <div className="vgrid">
-            <Block title="Valeurs en dur" icon={SlidersHorizontal} items={info.fixed} />
-            <Block title="Potentiellement inutilisés" icon={ScanSearch} items={info.unused} />
-            {!!info.unresolved.length && (
-              <Block title="Appels non résolus" icon={Link2} items={info.unresolved} />
-            )}
-          </div>
+          <button className="link" onClick={() => visit({ ...view, recipe: false })}>
+            <ArrowLeft />
+            Vérifications de mise en production
+          </button>
+          <Recipe current={snapshot} run={run} />
         </>
       )}
-      {tab === 'deploy' && (
+      {tab === 'deploy' && !view.recipe && (
         <>
+          <div className="vrow recipe-access">
+            <div>
+              <h3>Cahier de recette</h3>
+              <span>Testez la solution et exportez les résultats en Excel ou Markdown.</span>
+            </div>
+            <button className="button secondary" onClick={() => visit({ ...view, recipe: true })}>
+              <ClipboardCheck />
+              Ouvrir le cahier de recette
+            </button>
+          </div>
           <div className="vrow">
             <h2>Préparer la mise en production</h2>
             <strong>
@@ -322,5 +361,99 @@ export default function Overview({
         </>
       )}
     </section>
+  )
+}
+
+function Review({ info, hasApps }: { info: Insights; hasApps: boolean }) {
+  const { view, edit } = useView()
+  const groups = [
+    {
+      key: 'unresolved',
+      name: 'Références à vérifier',
+      Icon: Unlink,
+      help: 'Une cible absente peut aussi provenir d’un export incomplet, d’un appel externe ou d’un nom dynamique.',
+    },
+    {
+      key: 'delegation',
+      name: 'Risques de délégation',
+      Icon: Database,
+      help: 'Power Apps peut ne traiter qu’une partie des lignes. Vérifiez la formule dans Power Apps Studio et testez sur un volume supérieur à la limite de l’application.',
+    },
+    {
+      key: 'duplicates',
+      name: 'Formules répétées',
+      Icon: Copy,
+      help: 'Chaque groupe rassemble les utilisations d’une même expression dans une application. Vérifiez le contexte avant de la partager.',
+    },
+    {
+      key: 'fixed',
+      name: 'Valeurs en dur',
+      Icon: SlidersHorizontal,
+      help: 'Confirmez les paramètres destinés à l’environnement cible. Les valeurs sont masquées.',
+    },
+    {
+      key: 'unused',
+      name: 'Potentiellement inutilisés',
+      Icon: ScanSearch,
+      help: 'Vérifiez les usages dynamiques et les références externes avant toute suppression.',
+    },
+  ] as const
+  const active = view.review ?? groups.find(({ key }) => info[key].length)?.key
+  const limit = view.limit ?? 10
+  return (
+    <>
+      <h2>Points à vérifier</h2>
+      <p className="subtle">
+        Ces pistes n’affectent pas le score. Ouvrez un résultat pour retrouver son emplacement.
+      </p>
+      <div className="review-list">
+        {groups.map(({ key, name, Icon, help }) => {
+          if (!hasApps && (key === 'duplicates' || key === 'delegation')) return null
+          const n = info[key].length
+          const open = active === key && !!n
+          return (
+            <section key={key}>
+              <h3>
+                <button
+                  className="review-heading"
+                  aria-expanded={open}
+                  disabled={!n}
+                  onClick={() => edit({ review: open ? 'none' : key, limit: 10 })}
+                >
+                  <Icon size={18} />
+                  {name}
+                  <b>{n}</b>
+                  {!!n && <ChevronDown size={16} />}
+                </button>
+              </h3>
+              {open && (
+                <div className="review-body">
+                  <p className="subtle">{help}</p>
+                  {key === 'duplicates' ? (
+                    info.duplicates.slice(0, limit).map((group, i) => (
+                      <section key={i} className="reuse-group">
+                        <strong>
+                          {group.name} · {group.occurrences.length} utilisations
+                        </strong>
+                        {group.preview && <code>{group.preview}</code>}
+                        <p className="subtle">{group.detail}</p>
+                        <Rows step={5} items={group.occurrences} empty="" />
+                      </section>
+                    ))
+                  ) : (
+                    <Rows key={key} items={info[key].slice(0, limit)} step={limit} empty="" />
+                  )}
+                  {n > limit && (
+                    <button className="link" onClick={() => edit({ limit: limit + 20 })}>
+                      Afficher la suite · {n - limit}
+                    </button>
+                  )}
+                </div>
+              )}
+            </section>
+          )
+        })}
+      </div>
+    </>
   )
 }

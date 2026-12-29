@@ -318,6 +318,8 @@ export function analyzeFlow(
   const steps: Step[] = []
   const loops = new Map<string, string>()
   const columnReads = new Map<Step, ColumnRead[]>()
+  const referencedActions = new Map<string, Set<string>>()
+  const missingActions: { stepId: string; name: string }[] = []
   const findings: Finding[] = []
   const scores = { quality: 100, performance: 100, security: 100, reliability: 100 }
   let count = 0,
@@ -363,7 +365,9 @@ export function analyzeFlow(
         ...(trigger && { trigger }),
         after: [],
       }
-      references(step, action, columnReads, loops)
+      const names = revisions ? new Set<string>() : undefined
+      references(step, action, columnReads, loops, names)
+      if (names?.size) referencedActions.set(stepId, names)
       if (revisions) revisions[id + '/' + step.id] = stepRevisions(action)
       steps.push(step)
       const ancestors =
@@ -375,6 +379,10 @@ export function analyzeFlow(
       let broken = action.runAfter !== undefined && !isRecord(action.runAfter)
       for (const [target, raw] of Object.entries(fields(action.runAfter))) {
         const source = ids.get(target)
+        if (revisions && !source) {
+          const label = safeLabel(target)
+          if (label !== '[masqué]') missingActions.push({ stepId, name: label })
+        }
         const statuses = Array.isArray(raw) ? raw.filter((s) => validStatus.has(s)) : []
         if (
           !source ||
@@ -516,6 +524,13 @@ export function analyzeFlow(
   if (revisions) {
     try {
       revisions[id] = [{ name: 'Définition', stamp: revision([definition, ...parameters]) }]
+      // Une expression peut lire une étape d'une autre branche. Attendre la fin
+      // du parcours, contrairement à runAfter qui vise seulement le bloc courant.
+      const defined = new Set(steps.map((s) => s.name.toLowerCase()))
+      for (const [stepId, names] of referencedActions)
+        for (const name of names)
+          if (!defined.has(name.toLowerCase())) missingActions.push({ stepId, name })
+      if (missingActions.length) revisions[id][0].missingActions = missingActions
       const settings = new Map<string, unknown[]>()
       for (const group of parameters)
         for (const [key, value] of Object.entries(group)) {

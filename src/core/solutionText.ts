@@ -3,7 +3,8 @@ import { fileLabel, solutionName } from './solutionName'
 import { safeLabel, fields, isRecord } from './labels'
 import { zipSync } from 'fflate'
 import { parse } from 'yaml'
-import { maxSourceBytes, textBytes, type LlmResult, type ExportChoice } from './llm'
+import { maxSourceBytes, textBytes, type LlmResult, type ExportChoice, type Masking } from './llm'
+import { SourceMask } from './llmMask'
 import { classify, hasCanvasYaml, xmlSections, type Component } from './solutionComponents'
 
 const encoder = new TextEncoder()
@@ -59,14 +60,14 @@ function compactJson(text: string, data: Uint8Array) {
   return data.subarray(0, write)
 }
 
-function compactYaml(text: string) {
+function compactYaml(text: string, strict: boolean) {
   try {
     // Conserver les expressions et les chaînes multilignes, supprimer l'indentation
     // de structure et les commentaires YAML, sans interpréter de tags ou d'alias.
     const value = parse(text, {
       schema: 'failsafe',
       maxAliasCount: 0,
-      logLevel: 'silent',
+      logLevel: strict ? 'error' : 'silent',
       resolveKnownTags: false,
     })
     if (value && typeof value === 'object') return JSON.stringify(value)
@@ -182,15 +183,16 @@ export function solutionExport(
   filename: string,
   name?: string,
   date = new Date(),
-  options: { selection?: string[]; catalog?: Map<string, ExportChoice> } = {},
+  options: { selection?: string[]; catalog?: Map<string, ExportChoice>; masking?: Masking } = {},
 ): LlmResult[] {
   const groups = new Map<Component, TextGroup>()
   const selected = options.selection ? new Set(options.selection) : null
+  const mask = options.masking ? new SourceMask(options.masking) : undefined
   if (data.length > maxSourceBytes) throw new RangeError()
   let budget = maxSourceBytes
   let remaining = 20_000
   const skippedApps: string[] = []
-  function add(group: Component, paths: string[], content: Uint8Array) {
+  function add(group: Component, paths: string[], content: string) {
     if (!content.length) return
     const id = JSON.stringify([group, paths[0]])
     if (options.catalog) {
@@ -199,7 +201,13 @@ export function solutionExport(
     }
     if (selected && !selected.has(id)) return
     if (!groups.has(group)) groups.set(group, new TextGroup())
-    groups.get(group)!.add(paths, content)
+    const path = paths.at(-1)!
+    if (mask) {
+      groups.get(group)!.add(mask.path(paths), encoder.encode(mask.content(content, path, group)))
+    } else {
+      const bytes = encoder.encode(content)
+      groups.get(group)!.add(paths, /\.json$/i.test(path) ? compactJson(content, bytes) : bytes)
+    }
   }
 
   function store(bytes: Uint8Array, paths: string[], group: Component) {
@@ -207,11 +215,9 @@ export function solutionExport(
     const text = decode(bytes)
     if (!text.trim()) return
     if (/\.xml$/i.test(path)) {
-      for (const [key, section] of xmlSections(text, group)) add(key, paths, encoder.encode(section))
-    } else if (/\.json$/i.test(path)) {
-      add(group, paths, compactJson(text, encoder.encode(text)))
+      for (const [key, section] of xmlSections(text, group)) add(key, paths, section)
     } else {
-      add(group, paths, encoder.encode(/\.ya?ml$/i.test(path) ? compactYaml(text) : text))
+      add(group, paths, /\.ya?ml$/i.test(path) ? compactYaml(text, !!mask) : text)
     }
   }
 
@@ -288,7 +294,9 @@ export function solutionExport(
   else if (/\.json$/i.test(filename) && !isFlowFile(decode(data))) throw new Error('JSON non reconnu')
   else store(data, [filename], /\.pa\.yaml$/i.test(filename) ? 'applications' : 'flux')
   if (options.catalog) return []
-  const result = packageGroups(groups, zipStem(name || fileLabel(filename), date))
-  if (skippedApps.length) result[0].skippedApps = skippedApps
+  const result = packageGroups(groups, zipStem(mask ? 'masque' : name || fileLabel(filename), date))
+  if (mask?.omittedFiles) result[0].omittedFiles = mask.omittedFiles
+  if (skippedApps.length)
+    result[0].skippedApps = mask ? skippedApps.map((_, i) => 'Application ' + (i + 1)) : skippedApps
   return result
 }

@@ -1,6 +1,7 @@
 import { literalKinds, revision, type FieldRevision, type Revisions } from './revisions'
 import { classifyColumns } from './columns'
 import { appRules } from './appRules'
+import { delegationChecks } from './delegation'
 import { penalties } from './engine'
 import { embeddedSecret, safeLabel, sensitiveKey } from './labels'
 import type { CanvasApp, CanvasPage, DataSource, Usage } from './model'
@@ -41,20 +42,56 @@ for (const name of ['patch', 'update', 'updateif', 'collect', 'clearcollect'])
   calls.set(name, 'Écriture')
 for (const name of ['remove', 'removeif']) calls.set(name, 'Suppression')
 
+// Une interpolation peut contenir des chaînes, des enregistrements et d’autres
+// interpolations. La traiter comme un seul littéral, même si la fin est tronquée.
+function interpolationEnd(text: string, start: number) {
+  const depths = [0]
+  const literal = /\/\/[^\r\n]*|\/\*[\s\S]*?(?:\*\/|$)|"(?:""|[^"])*(?:"|$)|'(?:''|[^'])*(?:'|$)/y
+  let i = start
+  while (i < text.length && depths.length) {
+    const level = depths.length - 1
+    const ch = text[i]
+    if (depths[level] === 0) {
+      if ((ch === '"' || ch === '{') && text[i + 1] === ch) i++
+      else if (ch === '"') depths.pop()
+      else if (ch === '{') depths[level]++
+    } else if (ch === '$' && text[i + 1] === '"') {
+      if (depths.length >= 80) throw new RangeError()
+      depths.push(0)
+      i++
+    } else if (ch === '{') depths[level]++
+    else if (ch === '}') depths[level]--
+    else if (ch === '"' || ch === "'" || ch === '/') {
+      literal.lastIndex = i
+      if (literal.test(text)) i = literal.lastIndex - 1
+    }
+    i++
+  }
+  return i
+}
+
 // Lexer limité aux identifiants, appels et séparateurs utiles. Les commentaires et les
 // chaînes ne peuvent pas devenir des noms de sources ni simuler un appel.
-function tokenize(text: string) {
+function tokenize(text: string, canonical?: string[]) {
   const tokens: string[] = []
   const literals = new Set<string>()
   let secret = false,
     http = false
   const parts =
     /\/\/[^\r\n]*|\/\*[\s\S]*?(?:\*\/|$)|"(?:""|[^"])*(?:"|$)|'(?:''|[^'])*(?:'|$)|[\p{L}_][\p{L}\p{M}\p{N}_]*|\d+|[^\s]/gu
-  for (const [part] of text.matchAll(parts)) {
+  let match
+  while ((match = parts.exec(text))) {
+    let part = match[0]
+    if (part === '$' && text[parts.lastIndex] === '"') {
+      parts.lastIndex = interpolationEnd(text, parts.lastIndex + 1)
+      part = text.slice(match.index, parts.lastIndex)
+    }
     if (part.startsWith('//') || part.startsWith('/*')) continue
     if (tokens.length > 20000) throw new RangeError()
-    if (part.startsWith('"')) {
-      const value = part.slice(1, -1)
+    // Garder les littéraux distincts dans l'empreinte, même si les aperçus les masquent.
+    if (canonical && (canonical.length || part !== '=')) canonical.push(part)
+    if (part.startsWith('"') || part.startsWith('$"')) {
+      const value = part.slice(part.startsWith('$"') ? 2 : 1, -1)
       for (const kind of literalKinds(value)) literals.add(kind)
       if (embeddedSecret.test(value) || (value.trim() && sensitiveKey(identifier(tokens.at(-2)))))
         secret = true
@@ -70,6 +107,25 @@ function tokenize(text: string) {
     } else tokens.push(part)
   }
   return { tokens, secret, http, literals: [...literals] }
+}
+function reuseCandidate(parts: string[], property: string, component: boolean) {
+  // Écarter les constantes simples, liaisons directes et références de style usuelles.
+  if (parts.length < 4 || property === 'formulas' || parts.some((p) => p.startsWith('$"'))) return
+  const expression = parts.some((t) => t === '(' || /^[+*/&=<>-]$/.test(t))
+  if (!expression) return
+  // Un événement ou une valeur liée au contrôle ne se transpose pas dans App.Formulas.
+  const local =
+    component ||
+    property.startsWith('on') ||
+    parts.some(
+      (t, i) =>
+        /^(self|parent|thisitem|thisrecord|thiscomponent)$/i.test(t) ||
+        (parts[i + 1] === '(' &&
+          /^(run|patch|submitform|navigate|set|updatecontext|remove|removeif|collect|clearcollect|clear|notify|launch|refresh|reset|select|update|updateif)$/i.test(
+            t,
+          )),
+    )
+  return { stamp: revision(parts), local }
 }
 function identifier(token?: string) {
   if (!token || token.length > 200) return ''
@@ -98,6 +154,7 @@ type Context = {
   pageNames: Map<string, string>
   pending: { name: string; usage: Usage }[]
   copies: Map<DataSource, DataSource>
+  delegation?: ReturnType<typeof delegationChecks>
 }
 
 export function analyzeApp(app: CanvasApp, pages: Page[], index: SourceIndex, revisions?: Revisions) {
@@ -105,6 +162,7 @@ export function analyzeApp(app: CanvasApp, pages: Page[], index: SourceIndex, re
   const pending: { name: string; usage: Usage }[] = []
   const pageNames = new Map(pages.map((p) => [p.name.toLowerCase(), safeLabel(p.name)]))
   const context: Context = { app, index, pageNames, pending, copies: new Map() }
+  if (revisions) context.delegation = delegationChecks(index, identifier)
   let controls = 0
 
   function inspect(node: Control, page: CanvasPage, parent?: DataSource, root = false) {
@@ -194,7 +252,7 @@ export function analyzeApp(app: CanvasApp, pages: Page[], index: SourceIndex, re
 }
 
 function inspectFormula(
-  { app, index, pageNames, pending, copies }: Context,
+  { app, index, pageNames, pending, copies, delegation }: Context,
   page: CanvasPage,
   control: string,
   binding: DataSource | undefined,
@@ -205,16 +263,14 @@ function inspectFormula(
 ) {
   const property = safeLabel(rawProperty)
   const propertyKey = property.toLowerCase()
-  const { tokens: t, secret, http, literals } = tokenize(formula)
+  const canonical: string[] | undefined = changes ? [] : undefined
+  const { tokens: t, secret, http, literals } = tokenize(formula, canonical)
+  const review = !secret && !sensitiveKey(property) && (t[0] === '=' || app.format === 'Controls JSON')
+  let field: FieldRevision | undefined
   if (changes) {
     // Réutiliser les jetons qui excluent déjà les chaînes et commentaires Power Fx.
     let preview: string | undefined
-    if (
-      !secret &&
-      !sensitiveKey(property) &&
-      (t[0] === '=' || app.format === 'Controls JSON') &&
-      t.length <= 100
-    ) {
+    if (review && t.length <= 100) {
       const tokens = t.slice(t[0] === '=' ? 1 : 0).map((token) => {
         if (token === '"') return '«…»'
         if (/^\d+$/.test(token)) return token.length <= 3 ? token : '…'
@@ -234,27 +290,41 @@ function inspectFormula(
     }
     const names = new Set<string>(),
       assignments = new Set<string>()
+    const records: boolean[] = []
     if (!secret && !sensitiveKey(property))
       for (let i = 0; i < t.length; i++) {
+        if (t[i] === '{') records.push(t[i - 1] === '(' && /^UpdateContext$/i.test(t[i - 2] ?? ''))
+        else if (t[i] === '}') records.pop()
         const symbol = identifier(t[i])
         if (!symbol) continue
         const label = safeLabel(symbol)
         if (label === '[masqué]') continue
         if (t[i - 1] === '(' && /^(Set|ClearCollect|Collect|Clear)$/i.test(t[i - 2] ?? ''))
           assignments.add(label)
-        else if (t[i + 1] === ':' && t[i - 1] === '{' && /^UpdateContext$/i.test(t[i - 3] ?? ''))
-          assignments.add(label)
+        else if (t[i + 1] === ':' && records.at(-1)) assignments.add(label)
         else names.add(label)
       }
     if (secret) literals.push('Valeur sensible possible')
-    changes.push({
+    field = {
       name: property,
       stamp: revision(formula),
       preview,
       names: [...names],
       assignments: [...assignments],
       literals,
-    })
+    }
+    // Ne pas recommander la mutualisation d’un paramètre sensible, même court.
+    if (
+      review &&
+      canonical &&
+      !canonical.some(
+        (part) => part.startsWith('"') && /(?:token|secret|password|api[_-]?key)\s*[:=]/i.test(part),
+      )
+    ) {
+      const reuse = reuseCandidate(canonical, propertyKey, page.kind === 'Composant')
+      if (reuse) field.reuse = reuse
+    }
+    changes.push(field)
   }
   const usage = (mode: Mode): Usage => ({ page: page.name, control, property, mode })
   const columns = new Map<DataSource, Set<string>>()
@@ -278,7 +348,7 @@ function inspectFormula(
       mark(binding, 'Liaison')
     }
   }
-  const stack: { call: string; source?: DataSource; argument: number }[] = []
+  const stack: { call: string; source?: DataSource; predicate?: DataSource; argument: number }[] = []
   let repeated = false,
     copied = false,
     unhandled = false,
@@ -295,9 +365,20 @@ function inspectFormula(
       if (scope) scope.argument++
       continue
     }
+    const predicate =
+      scope?.source &&
+      ((scope.call === 'filter' && scope.argument > 0) ||
+        (scope.call === 'lookup' && scope.argument === 1))
+        ? scope.source
+        : scope?.predicate
     if (token === '(') {
       const call = (t[i - 1] ?? '').toLowerCase()
       const first = identifier(t[i + 1])
+      if (field && review && delegation && t[i - 2] !== '.') {
+        delegation.table(field, call, t, i + 1)
+        if (predicate && first && [',', ';', ')'].includes(t[i + 2]))
+          delegation.predicate(field, predicate, call, first)
+      }
       const mode = calls.get(call)
       let source: DataSource | undefined
       if (call === 'run' && t[i - 2] === '.' && identifier(t[i - 3])) {
@@ -309,6 +390,20 @@ function inspectFormula(
         navigate = true
         const target = pageNames.get(first.toLowerCase())
         if (target && !page.destinations.includes(target)) page.destinations.push(target)
+        if (
+          !target &&
+          first &&
+          field &&
+          review &&
+          (field.unresolved?.length ?? 0) < 100 &&
+          [',', ';', ')'].includes(t[i + 2]) &&
+          t[i - 2] !== '.' &&
+          !stack.some((s) => s.call === 'with' || s.call === 'forall')
+        ) {
+          const label = safeLabel(first)
+          if (label !== '[masqué]' && !field.unresolved?.includes(label))
+            (field.unresolved ??= []).push(label)
+        }
       }
       if (call === 'submitform' && first)
         pending.push({ name: first.toLowerCase(), usage: usage('Écriture') })
@@ -337,10 +432,17 @@ function inspectFormula(
         }
       }
       if (stack.length >= 80) throw new RangeError()
-      stack.push({ call, source, argument: 0 })
+      // Les parenthèses et les opérateurs logiques conservent la portée du filtre.
+      const logical = /^(and|or|not|[,(;!&|])$/.test(call)
+      stack.push({ call, source, predicate: logical ? predicate : undefined, argument: 0 })
       continue
     }
     const key = identifier(token)
+    if (predicate && field && review && key && t[i - 1] !== '.' && t[i + 1] !== '.') {
+      for (const operator of [t[i - 1], t[i + 1]])
+        if (/^(in|exactin|!|<|>)$/i.test(operator))
+          delegation?.predicate(field, predicate, operator.toLowerCase(), key)
+    }
     if (key && t[i - 1] !== '.' && t[i + 1] !== '(' && t[i + 1] !== ':') {
       const source = index.find(key)
       if (source) {

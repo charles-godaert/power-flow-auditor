@@ -1,3 +1,4 @@
+import { useView } from './navigation'
 import { useEffect, useRef, useState } from 'react'
 import {
   CheckCircle2,
@@ -11,7 +12,7 @@ import {
   X,
 } from 'lucide-react'
 import { download } from './catalog'
-import { type ExportChoice, type LlmRequest, type LlmResult } from './core/llm'
+import type { ExportChoice, LlmRequest, LlmResult, Masking } from './core/llm'
 import { markdown } from './core/documentation'
 import type { Audit, DataGroup } from './core/model'
 
@@ -42,6 +43,8 @@ export function SchemaExport({
   standard: boolean
   unknown: boolean
 }) {
+  const { view, edit } = useView()
+  const maskNames = !!view.maskSchema
   const [pending, setPending] = useState<LlmRequest | null>(null)
   const [message, setMessage] = useState('')
   useEffect(() => {
@@ -59,10 +62,22 @@ export function SchemaExport({
       <button
         className="link"
         disabled={!!pending}
-        onClick={() => setPending({ app, standard, unknown })}
+        onClick={() => setPending({ app, standard, unknown, maskNames })}
       >
         <FileText /> {pending ? 'Préparation…' : 'Exporter le schéma LLM'}
       </button>
+      <label className="schema-mask">
+        <input
+          type="checkbox"
+          checked={maskNames}
+          disabled={!!pending}
+          onChange={(e) => {
+            edit({ maskSchema: e.target.checked })
+            setMessage('')
+          }}
+        />
+        Masquer les noms dans le TXT
+      </label>
       <small aria-live="polite">{message || 'Toutes les sources · Selon les origines affichées'}</small>
     </div>
   )
@@ -117,9 +132,12 @@ export default function ExportMenu({ file, audit }: { file: File | null; audit?:
         maximumFractionDigits: 2,
       })
       const skipped = first.skippedApps
-      setPartial(!!skipped)
+      const omitted = first.omittedFiles
+      const masked = 'file' in request && request.masking
+      setPartial(!!skipped || !!omitted)
       notify(
-        (skipped ? 'Export partiel' : 'Export LLM prêt') +
+        (skipped || omitted ? 'Export partiel' : 'Export LLM prêt') +
+          (masked ? ' · Masquage appliqué, relisez chaque TXT avant partage' : '') +
           ' · ' +
           count +
           ' fichier' +
@@ -130,6 +148,7 @@ export default function ExportMenu({ file, audit }: { file: File | null; audit?:
           value +
           ' ' +
           unit +
+          (omitted ? ' · Contenus omis par le masquage (' + omitted + ')' : '') +
           (skipped
             ? ' · Applications ignorées (illisibles ou sans sources) — ' +
               skipped.slice(0, 3).join(', ') +
@@ -141,11 +160,11 @@ export default function ExportMenu({ file, audit }: { file: File | null; audit?:
   }, [request])
 
   const [custom, customize] = useState(false)
-  function exportZip(selection?: string[]) {
+  function exportZip(selection?: string[], masking?: Masking) {
     close()
     notify('')
     setExtra([])
-    setRequest({ file, name: audit?.name, date: new Date(), selection })
+    setRequest({ file, name: audit?.name, date: new Date(), selection, masking })
   }
 
   return (
@@ -218,23 +237,31 @@ export default function ExportMenu({ file, audit }: { file: File | null; audit?:
                 }}
               >
                 <ChevronDown />
-                <strong>Choisir les composants du ZIP</strong>
+                <span>
+                  <strong>Choisir les composants du ZIP</strong>
+                  <small>Options de masquage des valeurs et des noms.</small>
+                </span>
               </button>
             </div>
           )}
         </div>
       ) : (
-        <button className="button secondary" onClick={() => exportZip()} disabled={!!request}>
-          <FileArchive /> Export LLM
-        </button>
+        <>
+          <button className="button secondary" onClick={() => exportZip()} disabled={!!request}>
+            <FileArchive /> Export LLM
+          </button>
+          <button className="link" onClick={() => customize(true)} disabled={!!request}>
+            Choisir les composants et le masquage
+          </button>
+        </>
       )}
       {custom && (
         <ZipPicker
           file={file}
           close={() => customize(false)}
-          save={(selection) => {
+          save={(selection, masking) => {
             customize(false)
-            exportZip(selection)
+            exportZip(selection, masking)
           }}
         />
       )}
@@ -298,13 +325,14 @@ function ZipPicker({
 }: {
   file: File | null
   close: () => void
-  save: (selection: string[]) => void
+  save: (selection: string[], masking?: Masking) => void
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const [choices, setChoices] = useState<ExportChoice[] | null>()
   const [selected, select] = useState(new Set<string>())
   const [query, search] = useState('')
   const [limit, more] = useState(60)
+  const [masking, setMasking] = useState<Masking>()
   useEffect(() => {
     const el = ref.current!
     el.showModal()
@@ -326,6 +354,7 @@ function ZipPicker({
   }
   const filtered =
     choices?.filter((c) => c.name.toLowerCase().includes(query.trim().toLowerCase())) ?? []
+  const outside = selected.size - filtered.filter((c) => selected.has(c.id)).length
   return (
     <dialog ref={ref} className="zip-picker" aria-labelledby="zip-title" onCancel={close}>
       <div className="vrow">
@@ -334,14 +363,45 @@ function ZipPicker({
           <X />
         </button>
       </div>
-      <p>
-        Choisissez les fichiers sources par catégorie. Un fichier peut regrouper plusieurs définitions.
-        Les valeurs et secrets éventuels restent visibles.
-      </p>
       {!choices?.length ? (
         <p role="status">{choices === undefined ? 'Lecture des composants…' : failure}</p>
       ) : (
         <>
+          <p>Un fichier peut regrouper plusieurs définitions. Traitement local uniquement.</p>
+          <div className="vrow">
+            <label>
+              <input
+                type="checkbox"
+                checked={!!masking}
+                onChange={(e) => setMasking(e.target.checked ? 'values' : undefined)}
+              />
+              <b>Masquer les valeurs sensibles</b>
+            </label>
+            {masking && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={masking === 'names'}
+                  onChange={(e) => setMasking(e.target.checked ? 'names' : 'values')}
+                />
+                Masquer aussi les noms métier
+              </label>
+            )}
+          </div>
+          <p aria-live="polite">
+            {masking ? (
+              <>
+                Chemins, URL, e-mails, identifiants et valeurs fixes masqués. XML réduit aux balises. Les
+                formats non reconnus sont omis.{' '}
+                {masking === 'names'
+                  ? 'Les noms sont remplacés par des alias.'
+                  : 'Les noms restent visibles.'}{' '}
+                Des données sensibles peuvent subsister. Relisez chaque TXT avant partage.
+              </>
+            ) : (
+              'Sans masquage, les valeurs et secrets éventuels restent visibles.'
+            )}
+          </p>
           <div className="vrow">
             <input
               className="vinput"
@@ -355,10 +415,10 @@ function ZipPicker({
               }}
             />
             <button className="link" onClick={() => update(filtered, true)}>
-              Tout cocher
+              {query.trim() ? 'Cocher les résultats' : 'Tout cocher'}
             </button>
             <button className="link" onClick={() => update(filtered, false)}>
-              Tout décocher
+              {query.trim() ? 'Décocher les résultats' : 'Tout décocher'}
             </button>
           </div>
           <div className="zip-list">
@@ -399,14 +459,15 @@ function ZipPicker({
             })}
             {!filtered.length && <p>Aucun fichier trouvé.</p>}
           </div>
-          <div className="vrow">
-            <span>
+          <div className="vrow zip-footer">
+            <span aria-live="polite">
               {selected.size} sur {choices.length} sélectionnés
+              {outside > 0 && <strong> · {outside} hors filtre</strong>}
             </span>
             <button
               className="button primary"
               disabled={!selected.size}
-              onClick={() => save([...selected])}
+              onClick={() => save([...selected], masking)}
             >
               <Download />
               Télécharger le ZIP

@@ -1,5 +1,19 @@
 # Journal des versions · Changelog
 
+## [v1.4.0](https://github.com/charles-godaert/power-flow-auditor/releases/tag/v1.4.0) — 2026-12-29
+
+### Français
+
+- **Cahier de recette** — Préparez des tests manuels pour la solution dans Mise en production, ou pour les changements dans Comparer → Recette. Filtrez les scénarios, renseignez les résultats et commentaires et exportez le cahier complet en Excel ou Markdown.
+- **À vérifier** — Retrouvez les références introuvables ou ambiguës, les risques de délégation SharePoint et Dataverse et les expressions Power Fx répétées. Les suggestions distinguent formules nommées et composants réutilisables. Ces contrôles restent hors score.
+- **Export LLM** — Le ZIP personnalisé propose le masquage des valeurs sensibles et des alias pour les noms métier. Le schéma TXT peut aussi remplacer les noms par des alias. L’export direct reste inchangé. Relisez les fichiers avant partage.
+
+### English
+
+- **Acceptance test plans** — Prepare manual tests for the current solution or for changes between versions. Filter cases, record results and comments, then export the complete plan to Excel or Markdown.
+- **Review** — Locate missing or ambiguous references, SharePoint and Dataverse delegation risks and repeated Power Fx expressions. Suggestions cover named formulas and reusable components. Scores remain unchanged.
+- **LLM export** — Mask sensitive values and optionally replace business names with aliases in custom ZIPs. The schema TXT has its own alias option. Direct exports remain unchanged. Review files before sharing.
+
 ## [v1.3.0](https://github.com/charles-godaert/power-flow-auditor/releases/tag/v1.3.0) — 2026-12-29
 
 ### Français

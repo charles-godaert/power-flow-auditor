@@ -9,6 +9,8 @@ export type View = {
   target?: Destination
   tab?: Tab
   overview?: 'summary' | 'fx' | 'review' | 'deploy'
+  recipe?: boolean
+  review?: 'none' | 'unresolved' | 'delegation' | 'duplicates' | 'fixed' | 'unused'
   graph?: boolean
   graphKind?: string
   graphQuery?: string
@@ -23,6 +25,7 @@ export type View = {
   limit?: number
   steps?: number
   page?: number
+  maskSchema?: boolean
   standard?: boolean
   unknown?: boolean
   checks?: boolean

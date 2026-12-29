@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
 import {
+  ClipboardCheck,
   Layers,
   ListChecks,
   ArrowRight,
@@ -9,6 +10,7 @@ import {
   Upload,
   X,
 } from 'lucide-react'
+import Recipe, { useRecipe } from './Recipe'
 import { compare, type Snapshot, type Change, type Detail } from './core/compare'
 import { download } from './catalog'
 import { normalize } from './core/explore'
@@ -66,7 +68,7 @@ export default function Comparison({
         <div>
           <h2>Comparer deux versions</h2>
           <p>
-            Comparez les composants et les constats avec une version précédente. Les deux fichiers
+            Comparez les composants et les constats, puis préparez votre cahier de recette. Les fichiers
             restent sur cet appareil.
           </p>
         </div>
@@ -132,22 +134,7 @@ export default function Comparison({
               Analyse partielle. Vérifiez les fichiers ignorés avant de conclure à un retrait.
             </p>
           )}
-          <div className="vrow diff-exports">
-            <strong>Rapport comparatif complet</strong>
-            <div className="vtools">
-              <button className="chip" onClick={() => exportChanges(previous, current, changes, false)}>
-                Markdown
-              </button>
-              <button className="chip" onClick={() => exportChanges(previous, current, changes, true)}>
-                JSON
-              </button>
-            </div>
-          </div>
-          {changes.length === 0 ? (
-            <h3 role="status">Aucune différence détectée dans les composants analysés.</h3>
-          ) : (
-            <Results key={version} changes={changes} go={go} />
-          )}
+          <Results key={version} changes={changes} go={go} previous={previous} current={current} />
           <p className="caption">
             Applications, flux et schémas sont rapprochés par nom ou identifiant. Un renommage peut
             apparaître comme un retrait et un ajout. Un constat disparu peut aussi correspondre à un
@@ -160,7 +147,19 @@ export default function Comparison({
 }
 
 const kinds = { Application: 'Applications', Flux: 'Flux', Données: 'Données', Variable: 'Variables' }
-function Results({ changes, go }: { changes: Change[]; go: Navigate }) {
+function Results({
+  changes,
+  go,
+  previous,
+  current,
+}: {
+  changes: Change[]
+  go: Navigate
+  previous: Snapshot
+  current: Snapshot
+}) {
+  const run = useRecipe()
+  const [testing, setTesting] = useState(false)
   const components = changes.filter((c) => c.status !== 'Modification' || c.details.length)
   const findings = changes.filter((c) => c.added.length || c.removed.length || c.score)
   const [audit, select] = useState(!components.length)
@@ -172,7 +171,7 @@ function Results({ changes, go }: { changes: Change[]; go: Navigate }) {
   const [batch, expand] = useState({ id: 0, open: false })
   const q = normalize(query)
   const match = (...words: (string | undefined)[]) => normalize(words.join(' ')).includes(q)
-  const source = (audit ? findings : components).flatMap((c) => {
+  const source = (testing ? [] : audit ? findings : components).flatMap((c) => {
     const all = !q || match(c.name, c.kind, c.status)
     if (audit)
       return all || [...c.added, ...c.removed].some((f) => match(f.path, f.rule, f.title)) ? [c] : []
@@ -185,6 +184,7 @@ function Results({ changes, go }: { changes: Change[]; go: Navigate }) {
   const visible = group.filter((c) => filter === 'Tous' || filter === c.status)
   const count = (key: 'added' | 'removed') => visible.reduce((n, c) => n + c[key].length, 0)
   function switchTab(audit: boolean) {
+    setTesting(false)
     select(audit)
     search('')
     expand({ id: batch.id + 1, open: false })
@@ -194,17 +194,39 @@ function Results({ changes, go }: { changes: Change[]; go: Navigate }) {
   }
   return (
     <>
-      <div className="diff-tabs" role="group" aria-label="Contenu de la comparaison">
-        <button aria-pressed={!audit} onClick={() => switchTab(false)}>
-          <Layers size={17} />
-          Composants <b>{components.length}</b>
-        </button>
-        <button aria-pressed={audit} onClick={() => switchTab(true)}>
-          <ListChecks size={17} />
-          Constats <b>{findings.reduce((n, c) => n + c.added.length + c.removed.length, 0)}</b>
-        </button>
-      </div>
-      {!(audit ? findings : components).length ? (
+      {changes.length > 0 && (
+        <div className="diff-tabs" role="group" aria-label="Contenu de la comparaison">
+          <button aria-pressed={!testing && !audit} onClick={() => switchTab(false)}>
+            <Layers size={17} />
+            Composants <b>{components.length}</b>
+          </button>
+          <button aria-pressed={!testing && audit} onClick={() => switchTab(true)}>
+            <ListChecks size={17} />
+            Constats <b>{findings.reduce((n, c) => n + c.added.length + c.removed.length, 0)}</b>
+          </button>
+          <button aria-pressed={testing} onClick={() => setTesting(true)} aria-label="Cahier de recette">
+            <ClipboardCheck size={17} /> Recette
+          </button>
+        </div>
+      )}
+      {!testing && (
+        <div className="vrow diff-exports">
+          <strong>Rapport comparatif complet</strong>
+          <div className="vtools">
+            <button className="chip" onClick={() => exportChanges(previous, current, changes, false)}>
+              Markdown
+            </button>
+            <button className="chip" onClick={() => exportChanges(previous, current, changes, true)}>
+              JSON
+            </button>
+          </div>
+        </div>
+      )}
+      {!changes.length ? (
+        <h3 role="status">Aucune différence détectée dans les composants analysés.</h3>
+      ) : testing ? (
+        <Recipe current={current} previous={previous} changes={changes} run={run} />
+      ) : !(audit ? findings : components).length ? (
         <p role="status">
           {audit ? 'Aucun changement de constat ou de score.' : 'Aucun changement de composant détecté.'}
         </p>

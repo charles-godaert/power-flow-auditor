@@ -16,10 +16,18 @@ Les solutions mixtes s’ouvrent sur **Vue d’ensemble**. Pour un composant iso
 
 - **Synthèse** rassemble les constats prioritaires, les connecteurs, les variables et les composants les plus utilisés. Sélectionnez **Tables Dataverse** ou **Listes SharePoint** pour ouvrir une source. Les totaux incluent les sources repérées uniquement dans les flux, dont le schéma peut manquer.
 - **Power Fx** retrouve les fonctions, variables, propriétés et contrôles. Cliquez sur un résultat pour accéder à son emplacement. Les aperçus sont abrégés et les chaînes de texte sont masquées.
-- **À vérifier** repère les valeurs en dur, appels non résolus, écrans sans navigation entrante, variables et collections sans lecture et sources sans usage identifié. Les références dynamiques ou externes peuvent manquer. Confirmez chaque cas avant de supprimer quoi que ce soit.
+- **À vérifier** regroupe les références introuvables ou ambiguës, les risques de délégation, les formules répétées, les valeurs en dur et les éléments potentiellement inutilisés. Ouvrez une catégorie, puis un résultat pour retrouver son emplacement. Ces pistes ne changent pas les scores.
 - **Mise en production** propose des vérifications manuelles adaptées au rapport. Cochez les vérifications réalisées, puis téléchargez **Documentation fonctionnelle** pour conserver leur état avec les écrans, étapes, sources et interactions. Les coches restent en mémoire le temps de l’audit. Aucune action sur un environnement n’est exécutée.
 
 ![Synthèse de la solution de démonstration](docs/synthese.png)
+
+### Vérifier les références et améliorer Power Fx
+
+- **Références à vérifier** localise les étapes absentes dans `runAfter` et dans des expressions telles que `outputs('Étape')`, les destinations directes de `Navigate` introuvables et les appels vers des flux absents ou ambigus. Confirmez le périmètre de l’export avant de conclure à une erreur. Les cibles dynamiques et les dépendances externes peuvent échapper à l’analyse.
+- **Risques de délégation** recherche des opérations susceptibles d’ignorer des lignes sur les sources SharePoint et Dataverse reconnues. Par exemple, la démo copie la table Clients avec `ClearCollect`. Les contrôles dépendent du connecteur et du schéma disponible. Vérifiez la formule dans Power Apps Studio et essayez un jeu de données dépassant la limite de lignes de l’application.
+- **Formules répétées** rapproche les expressions non triviales utilisées au moins deux fois dans une même application. Les espaces et commentaires sont ignorés, les valeurs littérales sont distinguées. Un calcul partagé peut devenir une formule nommée dans `App.Formulas`. Une action ou une expression liée au contrôle peut justifier un composant avec des entrées ou des événements. Dans la démo, ouvrez les deux usages de la couleur de fond des boutons.
+
+Les chaînes interpolées sont traitées comme des littéraux masqués. Les expressions à l’intérieur peuvent donc échapper à ces vérifications. Les deux dernières rubriques sont aussi accessibles depuis **Power Fx** lorsqu’il existe des résultats. La documentation fonctionnelle indique les emplacements et les conseils sans recopier les expressions.
 
 ## Auditer des flux Power Automate
 
@@ -73,12 +81,13 @@ Dans **Dépendances → Vue graphique**, déplacez la carte et utilisez le zoom 
 
 ![Carte des composants et de leurs dépendances](docs/graphe.png)
 
-Ouvrez la version actuelle, puis **Comparer → Choisir la version précédente**. Deux vues séparent les changements de la solution de ceux de l’audit.
+Ouvrez la version actuelle, puis **Comparer → Choisir la version précédente**. Trois vues permettent de préparer la validation.
 
 - **Composants** montre les ajouts, modifications et retraits, même à score identique. Filtrez par type et dépliez un composant pour comparer les valeurs **Avant** et **Après**. Cliquez sur un élément encore présent pour retrouver l’étape, le contrôle ou la colonne dans le rapport.
 - **Constats** regroupe les nouveaux constats, ceux qui ont disparu et les écarts de score. La suppression d’un composant peut faire disparaître un constat.
+- **Recette** génère des scénarios pour les changements fonctionnels. Les différences de score et de métadonnées seules ne produisent pas de scénario.
 
-Recherchez une étape ou une propriété, filtrez par catégorie et masquez les différences de métadonnées et d’origine des colonnes. Les exports **Markdown** et **JSON** du comparatif couvrent les deux vues et toutes les différences, même filtrées. Le schéma XML Dataverse prime sur les propriétés correspondantes du cache Power Apps. Les sites SharePoint identifiés sont distingués par des numéros locaux, sans exposer leurs URL.
+Recherchez une étape ou une propriété, filtrez par catégorie et masquez les différences de métadonnées et d’origine des colonnes. Les exports **Markdown** et **JSON** du comparatif couvrent tous les composants et constats, même filtrés. La recette a ses propres exports. Le schéma XML Dataverse prime sur les propriétés correspondantes du cache Power Apps. Les sites SharePoint identifiés sont distingués par des numéros locaux, sans exposer leurs URL.
 
 Pour essayer sans fichier, choisissez **Essayer la démo → Comparer → Essayer avec une version d’exemple**. Le flux passe d’une exécution toutes les quatre heures à une exécution par heure. Dans l’application, la galerie filtre désormais les demandes non traitées.
 
@@ -86,15 +95,34 @@ Pour essayer sans fichier, choisissez **Essayer la démo → Comparer → Essaye
 
 La comparaison porte sur les définitions disponibles dans les exports, y compris les schémas de données et les définitions de variables d’environnement. Elle exclut les lignes métier. Les expressions sont abrégées, les chaînes de texte et les valeurs des variables sont masquées. Le rapprochement utilise les noms ou identifiants. Un renommage ou un import partiel peut apparaître comme un retrait.
 
+## Préparer un cahier de recette
+
+Avec un seul fichier, ouvrez **Vue d’ensemble → Mise en production → Ouvrir le cahier de recette**. Pour cibler les modifications, ouvrez **Comparer → Recette** après avoir choisi la version précédente. Les deux cahiers sont indépendants.
+
+1. Recherchez un scénario ou filtrez par statut. Les priorités hautes apparaissent en premier. Cliquez sur un emplacement disponible pour retrouver l’élément dans le rapport.
+2. En environnement de test, réalisez l’action avec des données fictives et comparez le résultat à celui proposé. Adaptez les scénarios à vos règles métier. Aucun flux ni aucune formule n’est exécuté par l’auditeur.
+3. Renseignez le statut et, si nécessaire, un commentaire. **Excel** et **Markdown** exportent le cahier entier, même filtré, avec ces annotations. Relisez-les avant tout partage.
+
+La progression reste en mémoire pendant la navigation. Un nouvel audit ou un rechargement efface les deux cahiers. Remplacer avec succès la version précédente réinitialise uniquement la recette comparative. Un import en erreur conserve la comparaison en cours.
+
+![Exemple de cahier de recette de la démo avec deux résultats et un commentaire](docs/recette.png)
+
 ## Préparer des fichiers pour Copilot ou un autre LLM
 
 **Exporter → Export LLM** télécharge directement l’ensemble. Pour un envoi ciblé, utilisez **Choisir les composants du ZIP**. Sélectionnez les fichiers par catégorie. Chaque application MSAPP est regroupée et un fichier source peut inclure plusieurs définitions. Vérifiez le contenu avant de le transmettre. Un document JSON isolé sans définition de flux est refusé.
+
+Dans **Choisir les composants du ZIP**, deux options permettent de réduire les données identifiantes avant le téléchargement.
+
+- **Masquer les valeurs sensibles** remplace les chemins, les valeurs de configuration, les chaînes de texte et certains identifiants. Le XML est réduit aux balises. Les contenus non pris en charge sont signalés et remplacés par une mention d’omission.
+- **Masquer aussi les noms métier** remplace les noms repérés par des alias cohérents dans cet export. Les alias `Ref_` sont propres au ZIP. Le dictionnaire reste en mémoire pendant la conversion. Le ZIP masqué porte le nom `solution-LLM-masque-AAAA-MM-JJ.zip`.
+
+Ces options réduisent le contexte disponible pour le LLM et ne garantissent pas l’anonymat. Relisez les TXT. Une recherche de fichiers laisse sélectionnés les éléments cochés hors filtre. **Export LLM** conserve son fonctionnement direct sans masquage.
 
 ![Menu Exporter avec les trois formats et leurs usages](docs/exports.png)
 
 1. Dans **Exporter**, cliquez sur **Export LLM**. Le téléchargement démarre immédiatement. Si l’audit dépasse ses limites, l’export reste disponible sous le message d’erreur.
 2. Décompressez le ZIP. Son nom reprend celui du rapport et la date locale du téléchargement, par exemple `solution-LLM-Commandes-clients-2026-12-29.zip`. Les fichiers TXT regroupent les sources par type de composant. Seules les rubriques présentes sont créées.
-3. **Vérifiez les fichiers avant tout partage.** Les formules, paramètres et secrets éventuels restent lisibles. Joignez uniquement les TXT nécessaires à votre question. L’application n’envoie rien au LLM.
+3. **Vérifiez les fichiers avant tout partage.** Sans masquage, les formules, paramètres et secrets éventuels restent lisibles. Joignez uniquement les TXT nécessaires à votre question. L’application n’envoie rien au LLM.
 
 | Fichier                       | Contenu                                                                                                         |
 | ----------------------------- | --------------------------------------------------------------------------------------------------------------- |
@@ -113,7 +141,7 @@ L’export accepte jusqu’à 128 Mio en entrée, 10 000 entrées par archive, 2
 
 ### Obtenir uniquement le schéma
 
-Dans **Données**, sélectionnez une application, choisissez les origines de colonnes à inclure et cliquez sur **Exporter le schéma LLM**. Le fichier `schema-llm.txt` décrit toutes les sources de cette application, indépendamment de la recherche et de l’extrait ouvert. Il contient les noms techniques, libellés, types, clés, champs obligatoires, relations et indications d’origine. Par exemple, `pfa_referent` est une référence personnalisée vers `contact` dans la démo.
+Dans **Données**, sélectionnez une application, choisissez les origines de colonnes à inclure et cliquez sur **Exporter le schéma LLM**. Cochez **Masquer les noms dans le TXT** pour remplacer les noms d’application, sources, colonnes et cibles de relations par des alias dans `schema-llm-masque.txt`. Ces alias `Schema_` sont propres au fichier et ne correspondent pas aux numéros du ZIP. Sans cette option, le fichier `schema-llm.txt` décrit toutes les sources de cette application, indépendamment de la recherche et de l’extrait ouvert. Il contient les noms techniques, libellés, types, clés, champs obligatoires, relations et indications d’origine. Par exemple, `pfa_referent` est une référence personnalisée vers `contact` dans la démo.
 
 Le schéma utilise le modèle d’audit local. Les lignes, les formules brutes, les paramètres d’appel et les fichiers d’origine sont exclus. Les schémas reconstitués peuvent être incomplets.
 
@@ -136,7 +164,7 @@ Le moteur examine la définition statique. Il n’exécute ni flux ni formule Po
 
 Le premier chargement du site nécessite une connexion. Le service worker de production précache uniquement les ressources du site. Une fois le cache initialisé, l’application peut être rouverte hors connexion, y compris pour générer un diagramme. Une mise à jour prend effet après fermeture des onglets de la version précédente. La navigation privée ou les restrictions de stockage peuvent désactiver ce cache.
 
-Le navigateur transmet le fichier à un Web Worker local. Celui-ci vérifie les limites, lit les définitions et renvoie un modèle réduit à l’interface. Les rapports Markdown et JSON excluent les entrées brutes, les expressions et les URL d’appel. **Export LLM** relit le fichier original et conserve ces valeurs. Les libellés, chemins d’actions, noms de contrôles, de tables et de colonnes peuvent être confidentiels. **Relisez chaque export avant de le partager.**
+Le navigateur transmet le fichier à un Web Worker local. Celui-ci vérifie les limites, lit les définitions et renvoie un modèle réduit à l’interface. Les rapports Markdown et JSON excluent les entrées brutes, les expressions et les URL d’appel. **Export LLM** relit le fichier original et conserve ces valeurs par défaut. Les libellés, chemins d’actions, noms de contrôles, de tables et de colonnes peuvent être confidentiels. **Relisez chaque export avant de le partager.**
 
 Le rapport n’est pas enregistré par l’application. **Nouvel audit** quitte le rapport courant. Seuls les fichiers que vous téléchargez, le cache des ressources statiques et la préférence de thème persistent. Comme pour tout site statique, le chargement initial entraîne des requêtes vers l’hébergeur.
 
@@ -186,5 +214,7 @@ Le [guide de contribution](CONTRIBUTING.md) explique comment signaler un problè
 Les contrôles s’appuient notamment sur les recommandations Microsoft concernant [la gestion des erreurs](https://learn.microsoft.com/en-us/power-automate/guidance/coding-guidelines/error-handling) et [la protection des données de flux](https://learn.microsoft.com/en-us/power-automate/guidance/coding-guidelines/use-secure-inputs-outputs-triggers).
 
 Voir aussi les références Microsoft sur les [sources des applications canevas](https://learn.microsoft.com/power-apps/maker/canvas-apps/power-apps-yaml) et la [délégation de ClearCollect](https://learn.microsoft.com/en-us/power-platform/power-fx/reference/function-clear-collect-clearcollect).
+
+Pour approfondir, consultez les guides Microsoft sur la délégation avec [SharePoint](https://learn.microsoft.com/en-us/power-apps/maker/canvas-apps/connections/connection-sharepoint-online) et [Dataverse](https://learn.microsoft.com/en-us/power-apps/maker/canvas-apps/connections/connection-common-data-service), les [formules nommées](https://learn.microsoft.com/en-us/power-platform/power-fx/reference/object-app) et les [propriétés de composants](https://learn.microsoft.com/en-us/power-apps/maker/canvas-apps/component-properties).
 
 Projet indépendant sous [licence MIT](LICENSE), sans affiliation avec Microsoft. Les bibliothèques et polices conservent leurs licences respectives.

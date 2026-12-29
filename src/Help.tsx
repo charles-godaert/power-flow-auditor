@@ -72,13 +72,21 @@ export function Help({ panel, close }: { panel: Panel; close: () => void }) {
             <p>
               La <strong>Vue d’ensemble</strong> résume les composants et les usages. Ouvrez{' '}
               <strong>Power Fx</strong> pour rechercher une fonction ou une variable puis retrouver le
-              contrôle correspondant. Dans <strong>À vérifier</strong>, confirmez les valeurs fixes et
-              les éléments potentiellement inutilisés. Un usage dynamique peut échapper à la détection.
+              contrôle correspondant. Dans <strong>À vérifier</strong>, examinez les références
+              manquantes, les valeurs en dur et les éléments potentiellement inutilisés. Un export
+              partiel ou une référence dynamique peut expliquer une absence.
+            </p>
+            <p>
+              <strong>Formules répétées</strong> propose de regrouper certains calculs dans App.Formulas
+              ou des interactions dans un composant. <strong>Risques de délégation</strong> repère les
+              opérations qui pourraient ignorer des lignes SharePoint ou Dataverse. Ces pistes restent
+              hors score.
             </p>
             <p>
               <strong>Mise en production</strong> permet de cocher les contrôles réalisés. La{' '}
               <strong>Documentation fonctionnelle</strong> inclut leur état et une description de la
-              solution au format Markdown. Les coches sont effacées au prochain audit.
+              solution au format Markdown. Les coches sont effacées au prochain audit. Ouvrez le{' '}
+              <strong>cahier de recette</strong> pour tester la solution entière.
             </p>
             <p>
               Commencez par les alertes critiques. Dépliez chaque constat pour localiser l’action et
@@ -137,21 +145,29 @@ export function Help({ panel, close }: { panel: Panel; close: () => void }) {
             </p>
             <p>
               Dans <strong>Constats</strong>, vérifiez les écarts de score et les constats nouveaux ou
-              disparus. Un retrait peut provenir d’un renommage ou d’un import incomplet. Pour essayer
-              les deux vues, ouvrez la démo puis choisissez{' '}
+              disparus. Un retrait peut provenir d’un renommage ou d’un import incomplet. Pour essayer la
+              comparaison, ouvrez la démo puis choisissez{' '}
               <strong>Comparer → Essayer avec une version d’exemple</strong>.
+            </p>
+            <p>
+              <strong>Recette</strong> propose des scénarios pour les changements fonctionnels. Chaque
+              scénario indique une priorité, une action et un résultat attendu. Renseignez le statut et
+              vos commentaires après un essai en environnement de test. Exportez le cahier complet en
+              Excel ou Markdown avant de changer de fichier. Aucun test n’est exécuté automatiquement.
             </p>
             <h3>6. Préparez une question pour un LLM</h3>
             <p>
               Dans <strong>Exporter</strong>, choisissez <strong>Export LLM</strong> pour télécharger le
               ZIP complet. Pour limiter le contenu, utilisez{' '}
               <strong>Choisir les composants du ZIP</strong> et sélectionnez les fichiers par catégorie.
-              Une notification récapitule le nombre de TXT, la taille compressée et les applications
-              ignorées. Les CSV et TXT annexes sont exclus. Chaque TXT regroupe un type de composant.
-              Au-delà de {textBytes / 1_000_000} Mo par TXT, des liens vers les ZIP supplémentaires
-              apparaissent sous le titre. Copilot accepte jusqu’à {filesPerBatch} fichiers par
-              conversation. Décompressez les ZIP et vérifiez les TXT avant de les partager. Les
-              paramètres et secrets éventuels restent visibles.
+              Activez <strong>Masquer les valeurs sensibles</strong> et, si nécessaire,{' '}
+              <strong>Masquer aussi les noms métier</strong>. Le masquage réduit le XML aux balises et
+              écarte les formats non reconnus. Une notification récapitule le nombre de TXT, la taille
+              compressée et les applications ignorées. Les CSV et TXT annexes sont exclus. Chaque TXT
+              regroupe un type de composant. Au-delà de {textBytes / 1_000_000} Mo par TXT, des liens
+              vers les ZIP supplémentaires apparaissent sous le titre. Copilot accepte jusqu’à{' '}
+              {filesPerBatch} fichiers par conversation. Décompressez les ZIP et vérifiez les TXT avant
+              de les partager. Le masquage peut laisser passer des informations sensibles.
             </p>
             <details className="prompt-example">
               <summary>Exemple de demande pour une IA</summary>
@@ -166,7 +182,8 @@ export function Help({ panel, close }: { panel: Panel; close: () => void }) {
             <p>
               Dans <strong>Données</strong>, <strong>Exporter le schéma LLM</strong> couvre toutes les
               sources de l’application choisie. Les options d’origine des colonnes s’appliquent à cet
-              export. La recherche et les extraits locaux ne modifient pas le schéma. Relisez les noms
+              export. Cochez <strong>Masquer les noms dans le TXT</strong> pour remplacer les noms par
+              des alias. La recherche et les extraits locaux ne modifient pas le schéma. Relisez les noms
               métier avant de partager les fichiers.
             </p>
           </div>
@@ -186,9 +203,11 @@ export function Help({ panel, close }: { panel: Panel; close: () => void }) {
             </p>
             <h3>Avant de partager un rapport</h3>
             <p>
-              Le ZIP <strong>Export LLM</strong> contient les données d’origine sans masquage, y compris
-              les formules, les paramètres et les éventuels secrets. Les extraits CSV ou JSON ouverts
-              dans Données restent exclus de tous les exports.
+              Par défaut, le ZIP <strong>Export LLM</strong> contient les données d’origine sans
+              masquage, y compris les formules, les paramètres et les éventuels secrets. Les options de
+              masquage du ZIP personnalisé ne garantissent pas l’anonymat. Relisez aussi vos commentaires
+              de recette avant de partager un fichier. Les extraits CSV ou JSON ouverts dans Données
+              restent exclus de tous les exports.
             </p>
             <p>
               Les rapports Markdown et JSON excluent les formules brutes. Les noms des flux, étapes,

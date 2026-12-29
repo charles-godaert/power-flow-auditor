@@ -278,6 +278,7 @@ export function demoApp(previous = false) {
             - Button1:
                 Control: Button
                 Properties:
+                  Fill: =If(App.Width < 600, Color.Navy, Color.RoyalBlue)
                   OnSelect: |-
                     =Patch(Demandes, ThisItem, { Traitee: true });
                     'Appliquer les remises'.Run(ThisItem.ID);
@@ -296,6 +297,7 @@ export function demoApp(previous = false) {
       - Retour:
           Control: Button
           Properties:
+            Fill: =If(App.Width < 600, Color.Navy, Color.RoyalBlue)
             OnSelect: =Navigate(Accueil)
 `),
   })

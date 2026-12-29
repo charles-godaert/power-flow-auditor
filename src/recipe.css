@@ -1,0 +1,126 @@
+.recipe .chip,
+.recipe-progress,
+.recipe-case summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.recipe .chip {
+  min-height: 36px;
+  color: var(--brand);
+}
+.recipe p.subtle {
+  margin: 8px 0 16px;
+  line-height: 1.6;
+  font-size: 13px;
+}
+.recipe-progress {
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  color: var(--muted);
+  font-size: 13px;
+  background: var(--faint);
+  border-radius: 10px;
+  padding: 14px;
+}
+.recipe-progress progress {
+  flex: 1 1 130px;
+  min-width: 60px;
+  max-width: 100%;
+  height: 12px;
+  accent-color: var(--brand);
+}
+.recipe-filters {
+  margin: 16px 0;
+}
+.recipe-case {
+  margin-bottom: 12px;
+  border: 1px solid var(--line);
+  padding: 16px 20px 10px;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.recipe-case-title {
+  display: grid;
+  gap: 3px;
+  flex: 1 1 270px;
+  justify-items: start;
+}
+.recipe-case-title small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 560;
+}
+.recipe-case-title .link {
+  min-width: 0;
+  text-align: left;
+  font-size: 14px;
+}
+.recipe-case dl {
+  margin: 12px 0 4px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 5px 16px;
+}
+.recipe-case dt {
+  color: var(--head);
+  font-weight: 600;
+}
+.recipe-case dd {
+  margin: 0;
+}
+.recipe-case summary {
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 550;
+  padding: 8px 0;
+  width: fit-content;
+}
+.recipe-case details[open] summary > svg:last-child {
+  transform: none;
+}
+.recipe-case summary:hover {
+  color: var(--brand);
+}
+.recipe-case textarea {
+  width: 100%;
+  resize: vertical;
+  font: inherit;
+  scroll-margin-top: 70px;
+}
+.recipe [data-status] {
+  font-weight: 620;
+}
+.recipe select option {
+  color: var(--text);
+  background: var(--surface);
+}
+.recipe [data-status='Réussi'] {
+  color: var(--ok);
+}
+.recipe [data-status='Bloqué'],
+.recipe [data-priority='Haute'] {
+  color: var(--amber);
+}
+.recipe [data-status='Échec'] {
+  color: var(--red);
+}
+@media (max-width: 620px) {
+  .recipe-case {
+    padding: 12px;
+  }
+  .recipe-case dl {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .recipe-case dd {
+    margin-bottom: 6px;
+  }
+  .recipe-filters select,
+  .recipe-case select {
+    width: 100%;
+    max-width: 100%;
+  }
+}

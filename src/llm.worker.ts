@@ -12,7 +12,7 @@ self.onmessage = async ({ data }: MessageEvent<LlmRequest>) => {
         data.file?.name ?? 'Démonstration.zip',
         data.name,
         data.date,
-        { catalog, selection: data.selection },
+        { catalog, selection: data.selection, masking: data.masking },
       )
       self.postMessage(catalog ? [...catalog.values()] : result)
     } else self.postMessage([schemaExport(data)])
