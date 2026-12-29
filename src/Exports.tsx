@@ -6,6 +6,7 @@ import {
   ChevronDown,
   Download,
   FileArchive,
+  BookOpen,
   FileJson,
   FileText,
   LoaderCircle,
@@ -14,7 +15,8 @@ import {
 import { download } from './catalog'
 import type { ExportChoice, LlmRequest, LlmResult, Masking } from './core/llm'
 import { markdown } from './core/documentation'
-import type { Audit, DataGroup } from './core/model'
+import type { DataGroup } from './core/model'
+import type { WordContext } from './core/word'
 
 const failure = 'Export impossible. Vérifiez le fichier source et les limites indiquées dans le guide.'
 function prepare<T = LlmResult>(request: LlmRequest, done: (result: T[] | null) => void) {
@@ -83,7 +85,10 @@ export function SchemaExport({
   )
 }
 
-export default function ExportMenu({ file, audit }: { file: File | null; audit?: Audit }) {
+export default function ExportMenu({ file, word }: { file: File | null; word?: WordContext }) {
+  const audit = word?.snapshot.audit
+  const [generating, generate] = useState<AbortController | null>(null)
+  useEffect(() => () => generating?.abort(), [generating])
   const [open, setOpen] = useState(false)
   const [request, setRequest] = useState<LlmRequest | null>(null)
   const [extra, setExtra] = useState<LlmResult[] | null>([])
@@ -160,6 +165,35 @@ export default function ExportMenu({ file, audit }: { file: File | null; audit?:
   }, [request])
 
   const [custom, customize] = useState(false)
+  async function exportWord(context: WordContext) {
+    close()
+    notify('')
+    if (!extra) setExtra([])
+    const controller = new AbortController()
+    generate(controller)
+    try {
+      const { documentationWord } = await import('./core/word')
+      const { file, omitted } = await documentationWord(context, controller.signal)
+      if (controller.signal.aborted) return
+      const title = context.snapshot.audit.name
+        .replace(/[^\p{L}\p{N}_-]+/gu, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 50)
+      download(file, 'Documentation-' + (title || 'Power-Platform') + '.docx')
+      setPartial(omitted > 0)
+      notify(
+        omitted
+          ? 'Word prêt · Schémas indisponibles (' + omitted + '). Les inventaires sont inclus.'
+          : 'Documentation Word prête · Les noms métier restent visibles.',
+      )
+    } catch {
+      if (controller.signal.aborted) return
+      setPartial(true)
+      notify('Le document Word n’a pas pu être généré. Réessayez ou utilisez le rapport Markdown.')
+    } finally {
+      if (!controller.signal.aborted) generate(null)
+    }
+  }
   function exportZip(selection?: string[], masking?: Masking) {
     close()
     notify('')
@@ -169,7 +203,7 @@ export default function ExportMenu({ file, audit }: { file: File | null; audit?:
 
   return (
     <>
-      {audit ? (
+      {word && audit ? (
         <div
           className="export"
           ref={ref}
@@ -189,6 +223,14 @@ export default function ExportMenu({ file, audit }: { file: File | null; audit?:
           </button>
           {open && (
             <div className="menu card" role="group" aria-label="Formats d’export">
+              <button disabled={!!generating || !!request} onClick={() => exportWord(word)}>
+                <BookOpen />
+                <span>
+                  <strong>Documentation Word</strong>
+                  <small>Schémas, inventaires et déploiement. Noms métier visibles.</small>
+                </span>
+                <code>.docx</code>
+              </button>
               <button
                 onClick={() => {
                   download(markdown(audit), filename + '.md', 'text/markdown')
@@ -217,7 +259,7 @@ export default function ExportMenu({ file, audit }: { file: File | null; audit?:
                 </span>
                 <code>.json</code>
               </button>
-              <button disabled={!!request} onClick={() => exportZip()}>
+              <button disabled={!!request || !!generating} onClick={() => exportZip()}>
                 <FileArchive />
                 <span>
                   <strong>Export LLM</strong>
@@ -230,7 +272,7 @@ export default function ExportMenu({ file, audit }: { file: File | null; audit?:
               </button>
               <button
                 className="custom-zip"
-                disabled={!!request}
+                disabled={!!request || !!generating}
                 onClick={() => {
                   close()
                   customize(true)
@@ -247,10 +289,14 @@ export default function ExportMenu({ file, audit }: { file: File | null; audit?:
         </div>
       ) : (
         <>
-          <button className="button secondary" onClick={() => exportZip()} disabled={!!request}>
+          <button
+            className="button secondary"
+            onClick={() => exportZip()}
+            disabled={!!request || !!generating}
+          >
             <FileArchive /> Export LLM
           </button>
-          <button className="link" onClick={() => customize(true)} disabled={!!request}>
+          <button className="link" onClick={() => customize(true)} disabled={!!request || !!generating}>
             Choisir les composants et le masquage
           </button>
         </>
@@ -264,6 +310,20 @@ export default function ExportMenu({ file, audit }: { file: File | null; audit?:
             exportZip(selection, masking)
           }}
         />
+      )}
+      {generating && (
+        <div className="export-status" role="status">
+          <LoaderCircle className="spin" /> Préparation du document Word…
+          <button
+            className="link"
+            onClick={() => {
+              generating.abort()
+              generate(null)
+            }}
+          >
+            Annuler
+          </button>
+        </div>
       )}
       {notice && (
         <div

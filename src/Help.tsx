@@ -94,6 +94,18 @@ export function Help({ panel, close }: { panel: Panel; close: () => void }) {
               les étapes de chaque flux.
             </p>
             <p>
+              Dans <strong>Flux → Constats</strong>, dépliez les pistes d’optimisation pour accéder aux
+              étapes concernées. Elles restent hors score. La parallélisation est réservée aux lectures
+              indépendantes avec une limite ou une pagination d’au moins 500 lignes. Mesurez les durées
+              réelles avant toute modification.
+            </p>
+            <p>
+              <strong>Exporter → Documentation Word</strong> crée un document modifiable sur la version
+              courante, avec ses schémas, ses inventaires et les vérifications cochées. Le sommaire
+              permet d’accéder directement aux chapitres. Les tableaux détaillent les éléments que les
+              schémas résument.
+            </p>
+            <p>
               Les applications et les flux ont chacun leurs constats et leur score. Dans Applications,
               ouvrez Écrans et contrôles. Dans Données, seules les colonnes personnalisées sont visibles
               au départ. Activez les colonnes préconfigurées ou d’origine indéterminée pour les voir. Si
@@ -210,9 +222,9 @@ export function Help({ panel, close }: { panel: Panel; close: () => void }) {
               restent exclus de tous les exports.
             </p>
             <p>
-              Les rapports Markdown et JSON excluent les formules brutes. Les noms des flux, étapes,
-              applications, contrôles et colonnes restent visibles et peuvent contenir des informations
-              métier. Relisez le document avant de le transmettre.
+              Les rapports Word, Markdown et JSON excluent les formules brutes. Les noms des flux,
+              étapes, applications, contrôles et colonnes restent visibles et peuvent contenir des
+              informations métier. Relisez le document avant de le transmettre.
             </p>
             <p>
               Choisissez « Nouvel audit » ou fermez l’onglet pour quitter le rapport. Les fichiers

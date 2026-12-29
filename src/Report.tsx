@@ -20,6 +20,8 @@ import {
   CircleCheckBig,
 } from 'lucide-react'
 import type { Category, Flow, Severity, Assessment, CanvasApp } from './core/model'
+import { optimizationTitles } from './core/model'
+import { displayName } from './core/labels'
 import { axes, categories, levels, priorities } from './catalog'
 import Documentation from './Documentation'
 import CanvasReport from './CanvasReport'
@@ -282,7 +284,7 @@ export default function Report({ currentVersion, file, reset, rules }: Props) {
               )}
             </p>
           </div>
-          <ExportMenu file={file} audit={audit} />
+          <ExportMenu file={file} word={{ snapshot: currentVersion, explorer, info, checked }} />
         </div>
         <div className="report-actions">
           <GlobalSearch explorer={explorer} go={go} />
@@ -408,6 +410,48 @@ interface WorkspaceProps {
   rules: () => void
   openData: (source: number) => void
 }
+function TipActions({
+  flowId,
+  actions,
+}: {
+  flowId: string
+  actions: { id: string; name: string; original: string }[]
+}) {
+  const { go, view, edit } = useView()
+  const key = flowId + '/' + actions[0].id
+  const limit = view.tipActions?.[key] ?? 4
+  const term = view.query?.trim().toLowerCase()
+  const match = term
+    ? actions.findIndex(
+        (a) => a.name.toLowerCase().includes(term) || a.original.toLowerCase().includes(term),
+      )
+    : -1
+  const shown = actions.filter((_, index) => index < limit || index === match)
+  return (
+    <div className="tip-actions">
+      {shown.map((a) => (
+        <button
+          key={a.id}
+          title={a.original}
+          className="link"
+          onClick={() => go({ scope: 'flows', id: flowId, stepId: a.id })}
+        >
+          {a.name}
+          <ArrowUpRight />
+        </button>
+      ))}
+      {actions.length > shown.length && (
+        <button
+          className="link"
+          onClick={() => edit({ tipActions: { ...view.tipActions, [key]: limit + 10 } })}
+        >
+          Voir la suite ({actions.length - shown.length})
+        </button>
+      )}
+    </div>
+  )
+}
+
 function AuditWorkspace({
   target,
   go,
@@ -446,6 +490,36 @@ function AuditWorkspace({
       ),
     [query, axis, severity, selected, results],
   )
+  const suggestions = useMemo(() => {
+    if (isApp || (axis && axis !== 'performance') || severity) return []
+    const term = query.trim().toLowerCase()
+    return flows.flatMap((flow) => {
+      if (!flow.optimizations?.length || (selected && flow.id !== selected)) return []
+      const steps = new Map(flow.steps.map((s) => [s.id, s.name]))
+      return flow.optimizations.flatMap((tip) => {
+        const title = optimizationTitles[tip.kind]
+        const actions = tip.stepIds.map((id) => ({
+          id,
+          name: displayName(steps.get(id)!),
+          original: steps.get(id)!,
+        }))
+        return !term ||
+          [
+            flow.name,
+            title,
+            tip.detail,
+            tip.recommendation,
+            ...actions.flatMap((a) => [a.name, a.original]),
+          ]
+            .join(' ')
+            .toLowerCase()
+            .includes(term)
+          ? [{ flow, tip, title, actions }]
+          : []
+      })
+    })
+  }, [flows, isApp, axis, severity, selected, query])
+  const tipLimit = view.tipLimit ?? 0
   function clear() {
     edit({
       axis: '',
@@ -596,13 +670,45 @@ function AuditWorkspace({
             </div>
             {filtering && (
               <div className="filtered" role="status">
-                {filtered.length} résultat{filtered.length > 1 ? 's' : ''}
+                {filtered.length} {suggestions.length ? 'constat' : 'résultat'}
+                {filtered.length > 1 ? 's' : ''}
                 <button className="link" onClick={clear}>
                   Effacer les filtres
                 </button>
               </div>
             )}
-            {!filtered.length ? (
+            {suggestions.length > 0 && (
+              <div className="flow-tips">
+                <button
+                  className="tips-toggle"
+                  aria-expanded={!!tipLimit}
+                  onClick={() => edit({ tipLimit: tipLimit ? 0 : 6 })}
+                >
+                  <Lightbulb size={18} />
+                  <span>
+                    {suggestions.length} piste{suggestions.length > 1 ? 's' : ''} d’optimisation
+                  </span>
+                  <small>Hors score</small>
+                  <ChevronDown size={17} />
+                </button>
+                {suggestions.slice(0, tipLimit).map(({ flow, tip, title, actions }) => (
+                  <article key={flow.id + tip.kind + tip.stepIds[0]}>
+                    <small>{flow.name}</small>
+                    <h3>{title}</h3>
+                    <p>
+                      {tip.detail} {tip.recommendation}
+                    </p>
+                    <TipActions flowId={flow.id} actions={actions} />
+                  </article>
+                ))}
+                {!!tipLimit && suggestions.length > tipLimit && (
+                  <button className="link" onClick={() => edit({ tipLimit: tipLimit + 6 })}>
+                    Afficher plus de pistes
+                  </button>
+                )}
+              </div>
+            )}
+            {!filtered.length && suggestions.length ? null : !filtered.length ? (
               <div className="empty">
                 {filtering ? (
                   <>

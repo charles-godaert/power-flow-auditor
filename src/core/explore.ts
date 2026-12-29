@@ -15,6 +15,7 @@ export interface Component {
   subtitle: string
   target?: Destination
   source?: DataSource
+  site?: string
   columns: Set<string>
   incoming: Link[]
   outgoing: Link[]
@@ -33,6 +34,10 @@ export function normalize(value: string) {
     .normalize('NFD')
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]/gu, '')
+}
+// Seuls les numéros locaux attribués à l’import sont affichables.
+export function sourceLabel(item: { name: string; site?: string }) {
+  return item.site && /^Site [0-9]+$/.test(item.site) ? item.name + ' · ' + item.site : item.name
 }
 export const locationName = (u: Location) => [u.page, u.control, u.property].filter(Boolean).join(' › ')
 export function findingTarget(id: string, f: Finding): Destination {
@@ -63,6 +68,7 @@ export function explore(audit: Audit) {
       subtitle,
       target,
       source,
+      site: source?.site,
       columns: new Set(source?.columns.map((c) => c.logicalName)),
       incoming: [],
       outgoing: [],
@@ -235,6 +241,7 @@ export function explore(audit: Audit) {
             'Données',
             [table.kind, table.site, 'Flux'].filter(Boolean).join(' · '),
           )
+        if (!to.source) to.site = table.site
         tables.set(step.id, to)
         link(from, to, path, table.mode, target, keys(to, table.columns))
       } else if (step.connector) {

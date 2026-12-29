@@ -175,6 +175,7 @@ export default function Documentation({ flow, flows, change, stepId, impact }: P
                       Bloc · {stepLink(s.parentId)} {s.branch && ' · ' + s.branch}
                     </p>
                   )}
+                  {s.invalidAfter && <p>Dépendance à vérifier</p>}
                   {s.after.map((item) => (
                     <p key={item.id}>
                       Après {stepLink(item.id)} ({item.statuses.join(', ')})

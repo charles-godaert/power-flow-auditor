@@ -1,3 +1,4 @@
+import { optimizationTitles } from './model'
 import { dataGroups } from './dataverse'
 import { originLabels } from './columns'
 import type { Assessment, Audit, CanvasApp, Category, Finding, Flow, Severity, Step } from './model'
@@ -13,12 +14,12 @@ const categories: Record<Category, string> = {
   security: 'Sécurité',
   reliability: 'Fiabilité',
 }
-const severities: Record<Severity, string> = {
+export const severities: Record<Severity, string> = {
   critical: 'Critique',
   warning: 'Avertissement',
   info: 'Information',
 }
-const priorities: Severity[] = ['critical', 'warning', 'info']
+export const priorities: Severity[] = ['critical', 'warning', 'info']
 
 function status(value: string) {
   switch (value) {
@@ -35,7 +36,7 @@ function status(value: string) {
   }
 }
 
-function condition(values: string[]) {
+export function condition(values: string[]) {
   return [...new Set(values.map(status))].join(' ou ') || 'État non précisé'
 }
 
@@ -83,12 +84,14 @@ export function diagram(flow: Flow): string {
   }
 
   for (const step of steps) {
+    if (step.invalidAfter) partial = true
     if (step.after.length) {
       for (const dependency of step.after) {
         const when = condition(dependency.statuses)
         connect(dependency.id, step.id, when === 'Succès' ? '' : when)
       }
-    } else if (step.parentId) {
+    } else if (step.invalidAfter) continue
+    else if (step.parentId) {
       connect(step.parentId, step.id, label(step.branch ?? '') || 'Contenu', true)
     } else if (!step.trigger) {
       for (const trigger of triggers) connect(trigger.id, step.id)
@@ -128,8 +131,11 @@ function inventory(steps: Step[]): string[] {
     const after = step.after
       .map((dep) => `${index.get(dep.id) ?? '?'} (${condition(dep.statuses)})`)
       .join(' et ')
+    const dependency = step.invalidAfter
+      ? [after, 'Dépendance à vérifier'].filter(Boolean).join(' · ')
+      : after
     const start = step.trigger ? '—' : step.parentId ? 'Entrée dans le bloc' : 'Début du flux'
-    return `| ${i + 1} | ${md(step.name)} | ${type} | ${connector || '—'} | ${parent || '—'} | ${after || start} |`
+    return `| ${i + 1} | ${md(step.name)} | ${type} | ${connector || '—'} | ${parent || '—'} | ${dependency || start} |`
   })
 }
 
@@ -156,7 +162,16 @@ function flowSection(flow: Flow, index: number) {
     '#### Recommandations',
     '',
   ]
-  return lines.join('\n') + '\n' + recommendations(flow.findings)
+  lines.push(recommendations(flow.findings))
+  if (flow.optimizations?.length) {
+    const ids = new Map(flow.steps.map((s, i) => [s.id, i + 1]))
+    lines.push('#### Pistes d’optimisation à tester · Hors score', '')
+    for (const tip of flow.optimizations)
+      lines.push(
+        `- **${optimizationTitles[tip.kind]}** (n° ${tip.stepIds.map((id) => ids.get(id)).join(', ')}) — ${tip.detail} ${tip.recommendation}`,
+      )
+  }
+  return lines.join('\n')
 }
 
 function recommendations(findings: Finding[]) {

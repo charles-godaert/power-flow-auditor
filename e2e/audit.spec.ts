@@ -308,7 +308,7 @@ test('solution mixte sur mobile, navigation entre application, données et flux'
   const choices = page.getByRole('group', { name: 'Formats d’export' })
   await expect(page.getByRole('button', { name: 'Export LLM' })).toHaveCount(0)
   await trigger.click()
-  await expect(choices.getByRole('button')).toHaveCount(4)
+  await expect(choices.getByRole('button')).toHaveCount(5)
   await expect(choices).toContainText('diagrammes')
   await expect(choices).toContainText('tableau de bord')
   await expect(choices).toContainText('secrets éventuels')

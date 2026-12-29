@@ -40,6 +40,21 @@ La démo crée en mémoire une archive synthétique avec une application canevas
 
 ![Exemple de rapport sur les trois flux de démonstration](docs/rapport.png)
 
+### Optimiser un flux
+
+Dans **Flux → Constats**, une ligne dépliable apparaît lorsqu’une optimisation est repérée. Elle suit les filtres de flux, de recherche et de performance. Choisir une gravité la masque. Sélectionnez une étape pour la retrouver dans la documentation. Ces pistes figurent aussi dans les exports Word, Markdown et JSON, sans modifier le score.
+
+- **Lectures en parallèle**. Seules les lectures SharePoint ou Dataverse consécutives, sur des cibles distinctes et sans dépendance de données détectée sont éligibles. Chaque lecture doit avoir une limite ou une pagination explicite d’au moins 500 lignes. Ce seuil est indicatif. Chronométrez les actions et vérifiez les chemins d’erreur avant toute modification.
+- **Colonnes**. Vérifiez les lectures sans sélection dont un à trois champs sont exploités explicitement, ou les sélections dont au moins trois colonnes et la moitié des champs demandés n’ont pas d’usage direct repéré.
+- **Lignes**. Étudiez la possibilité de remonter un filtre simple vers la source lorsque la lecture n’a qu’un consommateur. Comparez les résultats, y compris les valeurs vides et la pagination.
+- **Boucles et écritures**. Évaluez une opération « Sélectionner » pour une projection simple vers un tableau. Pour les écritures successives compatibles sur une même cible, vérifiez la possibilité de les regrouper et le traitement des erreurs partielles.
+
+## Générer la documentation technique Word
+
+Sélectionnez **Exporter → Documentation Word**. Le document modifiable `.docx` couvre la version courante, indépendamment des filtres. Son sommaire cliquable mène à l’architecture, aux écrans et contrôles, aux flux, au dictionnaire de données, à la configuration et aux recommandations selon les éléments disponibles. Le chapitre Déploiement reprend les vérifications manuelles cochées et un tableau de suivi à compléter.
+
+Les schémas intégrés résument jusqu’à sept liens pour l’architecture ou une application et sept niveaux de trois étapes pour un flux. Les légendes signalent les vues partielles. Au-delà de 40 schémas ou si le navigateur ne peut pas les dessiner, les inventaires textuels restent disponibles. Les numéros identifient les étapes. Les prérequis précisent l’ordre et les conditions d’exécution.
+
 ## Auditer une application Power Apps
 
 1. Dans Power Apps Studio, téléchargez l’application canevas au format `.msapp`. Vous pouvez aussi déposer une solution ZIP contenant plusieurs applications et des flux, ou choisir **Essayer la démo**.
@@ -53,7 +68,7 @@ La démo crée en mémoire une archive synthétique avec une application canevas
 
 ### Choisir les colonnes affichées
 
-**Données** affiche par défaut les colonnes personnalisées. Cochez **Afficher les colonnes préconfigurées** pour retrouver, par exemple, les champs ID, Titre et Créé par. La sélection agit sur l’aperçu, les extraits locaux et l’export du schéma LLM. Les rapports Markdown et JSON conservent toutes les colonnes identifiées.
+**Données** affiche par défaut les colonnes personnalisées. Cochez **Afficher les colonnes préconfigurées** pour retrouver, par exemple, les champs ID, Titre et Créé par. La sélection agit sur l’aperçu, les extraits locaux et l’export du schéma LLM. Les rapports Word, Markdown et JSON conservent toutes les colonnes identifiées.
 
 L’auditeur utilise notamment les attributs [IsCustomAttribute de Dataverse](https://learn.microsoft.com/en-us/dotnet/api/microsoft.xrm.sdk.metadata.attributemetadata?view=dataverse-sdk-latest) et [FromBaseType de SharePoint](https://learn.microsoft.com/en-us/previous-versions/office/sharepoint-csom/ee541663%28v%3Doffice.15%29). Quand ils manquent, il estime l’origine à partir du nom technique. Le titre renommé d’une liste garde ainsi son nom interne `Title`. Les champs non classés restent masqués jusqu’à l’activation de **Origine indéterminée**. Ce classement ne permet pas de connaître l’auteur de la colonne.
 
@@ -118,7 +133,7 @@ Dans **Choisir les composants du ZIP**, deux options permettent de réduire les 
 
 Ces options réduisent le contexte disponible pour le LLM et ne garantissent pas l’anonymat. Relisez les TXT. Une recherche de fichiers laisse sélectionnés les éléments cochés hors filtre. **Export LLM** conserve son fonctionnement direct sans masquage.
 
-![Menu Exporter avec les trois formats et leurs usages](docs/exports.png)
+![Formats disponibles dans le menu Exporter](docs/exports.png)
 
 1. Dans **Exporter**, cliquez sur **Export LLM**. Le téléchargement démarre immédiatement. Si l’audit dépasse ses limites, l’export reste disponible sous le message d’erreur.
 2. Décompressez le ZIP. Son nom reprend celui du rapport et la date locale du téléchargement, par exemple `solution-LLM-Commandes-clients-2026-12-29.zip`. Les fichiers TXT regroupent les sources par type de composant. Seules les rubriques présentes sont créées.
@@ -164,7 +179,7 @@ Le moteur examine la définition statique. Il n’exécute ni flux ni formule Po
 
 Le premier chargement du site nécessite une connexion. Le service worker de production précache uniquement les ressources du site. Une fois le cache initialisé, l’application peut être rouverte hors connexion, y compris pour générer un diagramme. Une mise à jour prend effet après fermeture des onglets de la version précédente. La navigation privée ou les restrictions de stockage peuvent désactiver ce cache.
 
-Le navigateur transmet le fichier à un Web Worker local. Celui-ci vérifie les limites, lit les définitions et renvoie un modèle réduit à l’interface. Les rapports Markdown et JSON excluent les entrées brutes, les expressions et les URL d’appel. **Export LLM** relit le fichier original et conserve ces valeurs par défaut. Les libellés, chemins d’actions, noms de contrôles, de tables et de colonnes peuvent être confidentiels. **Relisez chaque export avant de le partager.**
+Le navigateur transmet le fichier à un Web Worker local. Celui-ci vérifie les limites, lit les définitions et renvoie un modèle réduit à l’interface. Les rapports Word, Markdown et JSON excluent les entrées brutes, les expressions et les URL d’appel. **Export LLM** relit le fichier original et conserve ces valeurs par défaut. Les libellés, chemins d’actions, noms de contrôles, de tables et de colonnes peuvent être confidentiels. **Relisez chaque export avant de le partager.**
 
 Le rapport n’est pas enregistré par l’application. **Nouvel audit** quitte le rapport courant. Seuls les fichiers que vous téléchargez, le cache des ressources statiques et la préférence de thème persistent. Comme pour tout site statique, le chargement initial entraîne des requêtes vers l’hébergeur.
 
@@ -176,7 +191,7 @@ Le rapport n’est pas enregistré par l’application. **Nouvel audit** quitte 
 - 25 applications et 50 Mio de fichiers `.msapp` cumulés. Au plus 16 Mio par fichier interne sélectionné et 64 Mio décompressés pour les applications. Par application, jusqu’à 1 000 fichiers sélectionnés, 5 000 éléments, 50 000 propriétés, 200 sources, 10 000 colonnes et 15 000 usages.
 - Pour les flux, 8 Mio par JSON et 32 Mio cumulés. Au plus 500 définitions et 20 000 étapes par import. Le traitement s’arrête après 30 secondes.
 - 2 000 étapes, 10 000 dépendances et 32 niveaux de branches par flux. Les entrées imbriquées sont limitées à 80 niveaux.
-- Chaque diagramme affiche au plus 60 éléments et 110 liens. L’inventaire Markdown conserve toutes les étapes analysées. Pour les flux, une flèche pleine traduit une dépendance et une flèche pointillée marque l’entrée dans une branche ou un bloc.
+- Chaque diagramme Mermaid affiche au plus 60 éléments et 110 liens. L’inventaire Markdown conserve toutes les étapes analysées. Pour les flux, une flèche pleine traduit une dépendance et une flèche pointillée marque l’entrée dans une branche ou un bloc.
 
 ## Développement
 

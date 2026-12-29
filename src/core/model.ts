@@ -33,6 +33,7 @@ export interface Step {
   parentId?: string
   branch?: string
   trigger?: boolean
+  invalidAfter?: boolean
   after: { id: string; statuses: string[] }[]
 }
 export interface Assessment {
@@ -42,7 +43,21 @@ export interface Assessment {
   score: number
   scores: Record<Category, number>
 }
+export const optimizationTitles = {
+  parallel: 'Paralléliser les lectures volumineuses',
+  columns: 'Limiter les colonnes récupérées',
+  filter: 'Filtrer les données à la source',
+  loop: 'Remplacer la boucle par une opération sur le tableau',
+  batch: 'Regrouper les écritures',
+}
+export type Optimization = {
+  kind: keyof typeof optimizationTitles
+  stepIds: string[]
+  detail: string
+  recommendation: string
+}
 export interface Flow extends Assessment {
+  optimizations?: Optimization[]
   reference?: string
   steps: Step[]
 }
