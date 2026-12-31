@@ -27,7 +27,7 @@ it('privilégie la définition XML de la solution aux anciennes métadonnées de
     snapshot({
       'CanvasApps/App.msapp': demoApp(),
       'customizations.xml': strToU8(
-        '<Entities><Entity><Name>account</Name><attribute PhysicalName="pfa_Reference"><Type>' +
+        '<Entities><Entity><Name>account</Name><attribute PhysicalName="ppa_Reference"><Type>' +
           type +
           '</Type><RequiredLevel>' +
           required +

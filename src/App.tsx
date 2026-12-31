@@ -36,9 +36,12 @@ function GithubMark() {
   )
 }
 
+const themeKey = 'power-platform-auditor:theme'
+const legacyThemeKey = 'pfa-theme'
+
 function preference() {
   try {
-    return localStorage.getItem('pfa-theme') === 'dark'
+    return (localStorage.getItem(themeKey) ?? localStorage.getItem(legacyThemeKey)) === 'dark'
   } catch {
     return false
   }
@@ -57,7 +60,8 @@ export default function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light'
     try {
-      localStorage.setItem('pfa-theme', dark ? 'dark' : 'light')
+      localStorage.setItem(themeKey, dark ? 'dark' : 'light')
+      localStorage.removeItem(legacyThemeKey)
     } catch {
       /* private browsing */
     }

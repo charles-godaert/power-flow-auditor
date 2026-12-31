@@ -222,25 +222,25 @@ export function demoApp(previous = false) {
           Attributes: [
             { LogicalName: 'accountid', IsCustomAttribute: false, AttributeType: 'Uniqueidentifier' },
             { LogicalName: 'name', IsCustomAttribute: false, AttributeType: 'String' },
-            { LogicalName: 'pfa_referent', IsCustomAttribute: true, AttributeType: 'Lookup' },
+            { LogicalName: 'ppa_referent', IsCustomAttribute: true, AttributeType: 'Lookup' },
             {
-              LogicalName: 'pfa_reference',
+              LogicalName: 'ppa_reference',
               IsCustomAttribute: true,
               AttributeType: previous ? 'Integer' : 'String',
             },
-            { LogicalName: 'pfa_service', IsCustomAttribute: true, AttributeType: 'String' },
+            { LogicalName: 'ppa_service', IsCustomAttribute: true, AttributeType: 'String' },
           ],
           ManyToOneRelationships: [
-            { ReferencingAttribute: 'pfa_referent', ReferencedEntity: 'contact' },
+            { ReferencingAttribute: 'ppa_referent', ReferencedEntity: 'contact' },
           ],
         }),
       }),
       NativeCDSDataSourceInfoNameMapping: {
         accountid: 'ID client',
         name: 'Nom',
-        pfa_referent: 'Contact principal',
-        pfa_reference: 'Référence client',
-        pfa_service: 'Service',
+        ppa_referent: 'Contact principal',
+        ppa_reference: 'Référence client',
+        ppa_service: 'Service',
       },
     },
     {
@@ -248,8 +248,8 @@ export function demoApp(previous = false) {
       LogicalName: 'contact',
       Type: 'NativeCDSDataSourceInfo',
       Columns: [
-        { Name: 'pfa_equipe', IsCustomAttribute: true, DisplayName: 'Équipe', Type: 'String' },
-        { Name: 'pfa_disponible', IsCustomAttribute: true, DisplayName: 'Disponible', Type: 'Boolean' },
+        { Name: 'ppa_equipe', IsCustomAttribute: true, DisplayName: 'Équipe', Type: 'String' },
+        { Name: 'ppa_disponible', IsCustomAttribute: true, DisplayName: 'Disponible', Type: 'Boolean' },
         { Name: 'contactid', DisplayName: 'ID contact', Type: 'Uniqueidentifier', IsPrimaryId: true },
         { Name: 'fullname', IsCustomAttribute: false, DisplayName: 'Nom complet', Type: 'String' },
         { Name: 'emailaddress1', IsCustomAttribute: false, DisplayName: 'E-mail', Type: 'String' },
@@ -293,7 +293,7 @@ export function demoApp(previous = false) {
             - ContactPrincipal:
                 Control: Label
                 Properties:
-                  Text: =LookUp(Contacts, contactid = ThisItem.pfa_referent, fullname)
+                  Text: =LookUp(Contacts, contactid = ThisItem.ppa_referent, fullname)
       - Retour:
           Control: Button
           Properties:

@@ -41,7 +41,9 @@ for (const path of paths) {
 // Cette fonction est copiée telle quelle dans le service worker généré.
 function offline(files, version) {
   const scope = self.registration.scope
-  const prefix = 'power-flow-auditor:' + encodeURIComponent(scope) + ':'
+  const suffix = ':' + encodeURIComponent(scope) + ':'
+  const prefix = 'power-platform-auditor' + suffix
+  const legacyPrefix = 'power-flow-auditor' + suffix
   const cacheName = prefix + version
   const index = new URL('index.html', scope).href
   const manifest = new Map(files.map(([path, hash]) => [new URL(path, scope).href, hash]))
@@ -68,7 +70,7 @@ function offline(files, version) {
     event.waitUntil(
       (async () => {
         const stale = (await caches.keys()).filter(
-          (name) => name.startsWith(prefix) && name !== cacheName,
+          (name) => name.startsWith(legacyPrefix) || (name.startsWith(prefix) && name !== cacheName),
         )
         await Promise.all(stale.map((name) => caches.delete(name)))
         await self.clients.claim()

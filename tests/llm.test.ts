@@ -30,7 +30,7 @@ describe('Export local pour LLM', () => {
     const text = await result.file.text()
     expect(text).toContain('SharePoint\tDemandes')
     expect(text).toContain('Dataverse\tClients\taccount')
-    expect(text).toContain('Col\tpfa_referent\tRéférence\tC\tContact principal\tcontact')
+    expect(text).toContain('Col\tppa_referent\tRéférence\tC\tContact principal\tcontact')
     expect(text).toContain('Col\tDateDemande\tDate\tC\tDate de demande')
     expect(text).not.toMatch(/accountid|\tTitle\t|FicheClient|APP-0|Flux|Button1/)
     const complete = schemaExport({ app, standard: true, unknown: true })
@@ -201,7 +201,7 @@ it('masque les noms dans le schéma TXT et conserve le lien vers la table cible'
   const result = schemaExport({ app, standard: true, unknown: true, maskNames: true })
   const text = await result.file.text()
   expect(result.filename).toBe('schema-llm-masque.txt')
-  expect(text).not.toMatch(/Demandes|Clients|account|Contact|pfa_/i)
+  expect(text).not.toMatch(/Demandes|Clients|account|Contact|ppa_/i)
   const target = text
     .split('\n')
     .find((l) => l.includes('\tRéférence\t'))

@@ -1,6 +1,6 @@
 {
   "name": "power-platform-auditor",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -37,6 +37,6 @@
     "vite": "^8.4.6",
     "vitest": "^5.1.2"
   },
-  "description": "Power Platform Auditor · Audit local de Power Apps, Power Automate et des sources de données",
+  "description": "Power Platform Auditor · Audit local des applications Power Apps, des flux Power Automate, des listes SharePoint et des tables Dataverse",
   "repository": "https://github.com/charles-godaert/power-flow-auditor.git"
 }

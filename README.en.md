@@ -164,7 +164,7 @@ The export accepts up to 128 MiB of input, 10,000 entries per archive, 20,000 en
 
 Choose **Masquer les noms dans le TXT** for aliases covering app, source, column and relationship target names in `schema-llm-masque.txt`. The `Schema_` aliases belong to this file and are independent of the ZIP’s `Ref_` numbering.
 
-Under **Données**, select an app, choose which column origins to include and click **Exporter le schéma LLM**. The resulting `schema-llm.txt` covers all sources in the selected app, regardless of search terms or an open sample. It lists logical names, labels, types, keys, required fields, relationships and origins. For example, the demo’s `pfa_referent` is a custom lookup to `contact`.
+Under **Données**, select an app, choose which column origins to include and click **Exporter le schéma LLM**. The resulting `schema-llm.txt` covers all sources in the selected app, regardless of search terms or an open sample. It lists logical names, labels, types, keys, required fields, relationships and origins. For example, the demo’s `ppa_referent` is a custom lookup to `contact`.
 
 The schema export uses the local audit model. It excludes rows, raw formulas, request parameters and original files. Reconstructed schemas can be incomplete.
 
@@ -206,6 +206,8 @@ The app does not save the report. Select **Nouvel audit** (New audit) to leave t
 Use Node.js 24 and npm. The project specifies the Node.js version in [`.nvmrc`](.nvmrc).
 
 ```sh
+git clone https://github.com/charles-godaert/power-flow-auditor.git power-platform-auditor
+cd power-platform-auditor
 npm ci
 npm run dev
 ```
