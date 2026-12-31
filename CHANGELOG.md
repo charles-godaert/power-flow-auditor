@@ -1,4 +1,16 @@
-# Journal des versions · Changelog
+# Power Platform Auditor · Journal des versions · Changelog
+
+## [v1.6.1](https://github.com/charles-godaert/power-flow-auditor/releases/tag/v1.6.1) — 2026-12-31
+
+### Français
+
+- **Power Platform Auditor** — Le nom du projet reflète le périmètre de l’audit des applications Power Apps, des flux Power Automate et des sources SharePoint et Dataverse. Les adresses du dépôt et de l’application restent identiques.
+- **Démo et mise à jour** — Les colonnes personnalisées de la démo utilisent le préfixe `ppa_`. Le navigateur conserve votre thème et remplace l’ancien cache à l’activation de la nouvelle version.
+
+### English
+
+- **Power Platform Auditor** — The project name reflects support for Power Apps, Power Automate flows, SharePoint lists and Dataverse tables. The repository and app URLs stay the same.
+- **Demo and update** — Custom columns in the demo now use the `ppa_` prefix. The browser keeps your theme and replaces the old offline cache when the new version activates.
 
 ## [v1.6.0](https://github.com/charles-godaert/power-flow-auditor/releases/tag/v1.6.0) — 2026-12-29
 
@@ -88,7 +100,7 @@
 
 ### Français
 
-Power Flow Auditor devient [Power Platform Auditor](https://charles-godaert.github.io/power-flow-auditor/). Sélectionnez **Essayer la démo** pour explorer une application canevas, trois flux et quatre sources de données dans une même solution.
+Le projet adopte le nom [Power Platform Auditor](https://charles-godaert.github.io/power-flow-auditor/). Sélectionnez **Essayer la démo** pour explorer une application canevas, trois flux et quatre sources de données dans une même solution.
 
 - **Applications** — Importez un fichier `.msapp`, une source `.pa.yaml` ou une solution ZIP contenant des applications et des flux. Huit règles analysent les contrôles et les formules Power Fx. La carte relie les écrans entre eux et aux sources utilisées.
 - **Flux** — Les 15 règles Power Automate conservent leur propre rubrique. Les applications et les flux ont désormais des scores, des filtres et des constats séparés.
@@ -100,7 +112,7 @@ L’analyse reste locale et fonctionne hors ligne après la première mise en ca
 
 ### English
 
-Power Flow Auditor is now [Power Platform Auditor](https://charles-godaert.github.io/power-flow-auditor/). Select **Essayer la démo** (Try the demo) to explore one canvas app, three flows and four data sources in a single solution.
+The project is now called [Power Platform Auditor](https://charles-godaert.github.io/power-flow-auditor/). Select **Essayer la démo** (Try the demo) to explore one canvas app, three flows and four data sources in a single solution.
 
 - **Apps** — Open a `.msapp` file, a `.pa.yaml` source file or a solution ZIP containing apps and flows. Eight rules check controls and Power Fx formulas. The map shows how screens connect to one another and to data sources.
 - **Flows** — The 15 Power Automate rules have their own view. Apps and flows now have separate scores, filters and findings.
@@ -114,7 +126,7 @@ Analysis runs locally and works offline after the initial cache is ready. Power 
 
 ### Français
 
-Première version stable de [Power Flow Auditor](https://charles-godaert.github.io/power-flow-auditor/). Pour découvrir le rapport sans importer de données métier, sélectionnez **Essayer la démo**. Elle contient trois flux et 18 actions.
+Première version stable du projet aujourd’hui nommé [Power Platform Auditor](https://charles-godaert.github.io/power-flow-auditor/). Pour découvrir le rapport sans importer de données métier, sélectionnez **Essayer la démo**. Elle contient trois flux et 18 actions.
 
 - Analyse locale des flux cloud Power Automate à partir d’une solution ZIP ou d’une définition JSON.
 - 15 règles de qualité, performance, sécurité et fiabilité. Chaque flux reçoit une note sur 100. Les constats se filtrent par flux, axe et gravité.
@@ -125,7 +137,7 @@ L’analyse est statique. Elle ne lance aucun flux et ne vérifie ni les droits 
 
 ### English
 
-First stable release of [Power Flow Auditor](https://charles-godaert.github.io/power-flow-auditor/). Select **Essayer la démo** (Try the demo) to explore a report covering three flows and 18 actions without importing business data.
+First stable release of the project now called [Power Platform Auditor](https://charles-godaert.github.io/power-flow-auditor/). Select **Essayer la démo** (Try the demo) to explore a report covering three flows and 18 actions without importing business data.
 
 - Audit Power Automate cloud flows locally from a solution ZIP or a JSON definition.
 - Review 15 rules across quality, performance, security and reliability. Each flow gets a score out of 100. Filter findings by flow, category and severity.

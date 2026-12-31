@@ -29,9 +29,9 @@ test('recherche globale, impact par colonne et accès au contrôle ou à l’ét
     .getByRole('option', { name: /Référence client/ })
     .first()
     .click()
-  await expect(page.getByLabel('Rechercher une colonne')).toHaveValue('pfa_reference')
+  await expect(page.getByLabel('Rechercher une colonne')).toHaveValue('ppa_reference')
   await page.getByRole('button', { name: 'Impact de Référence client' }).click()
-  await expect(page.getByRole('combobox', { name: 'Colonne', exact: true })).toHaveValue('pfa_reference')
+  await expect(page.getByRole('combobox', { name: 'Colonne', exact: true })).toHaveValue('ppa_reference')
 })
 
 test('comparaison locale réutilisable et carte sans débordement mobile', async ({ page }) => {
@@ -66,7 +66,7 @@ test('les tables seules sont navigables et le ZIP partiel est signalé', async (
   await page.goto('/')
   const archive = zipSync({
     'customizations.xml': strToU8(
-      '<Entities><Entity><Name>Ventes</Name><attribute PhysicalName="pfa_numero"><Type>nvarchar</Type></attribute></Entity></Entities>',
+      '<Entities><Entity><Name>Ventes</Name><attribute PhysicalName="ppa_numero"><Type>nvarchar</Type></attribute></Entity></Entities>',
     ),
     'CanvasApps/Abimee.msapp': strToU8('invalide'),
     'Notes.txt': strToU8('prive'),
@@ -74,7 +74,7 @@ test('les tables seules sont navigables et le ZIP partiel est signalé', async (
   await page
     .getByLabel('Fichier à auditer')
     .setInputFiles({ name: 'Ventes.zip', mimeType: 'application/zip', buffer: Buffer.from(archive) })
-  await expect(page.locator('.source-detail')).toContainText('pfa_numero')
+  await expect(page.locator('.source-detail')).toContainText('ppa_numero')
   await page.getByRole('button', { name: 'Exporter', exact: true }).click()
   const pending = page.waitForEvent('download')
   await page.getByRole('button', { name: /Export LLM/ }).click()

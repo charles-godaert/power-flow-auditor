@@ -8,9 +8,9 @@ import { compare } from '../src/core/compare'
 import { markdown } from '../src/core/documentation'
 
 const xml =
-  strToU8(`<ImportExportXml><Entities><Entity><Name>pfa_order</Name><EntityInfo><entity Name="pfa_order">
-<LocalizedNames><LocalizedName description="Commandes" languagecode="1036"/></LocalizedNames><EntitySetName>pfa_orders</EntitySetName>
-<attributes><attribute PhysicalName="pfa_Service"><Type>nvarchar</Type><LogicalName>pfa_service</LogicalName><DisplayNames><DisplayName description="Service" languagecode="1036"/></DisplayNames></attribute>
+  strToU8(`<ImportExportXml><Entities><Entity><Name>ppa_order</Name><EntityInfo><entity Name="ppa_order">
+<LocalizedNames><LocalizedName description="Commandes" languagecode="1036"/></LocalizedNames><EntitySetName>ppa_orders</EntitySetName>
+<attributes><attribute PhysicalName="ppa_Service"><Type>nvarchar</Type><LogicalName>ppa_service</LogicalName><DisplayNames><DisplayName description="Service" languagecode="1036"/></DisplayNames></attribute>
 <attribute PhysicalName="createdon"><Type>datetime</Type></attribute></attributes></entity></EntityInfo></Entity></Entities></ImportExportXml>`)
 const flow = (value = 'FAUSSE_VALEUR') =>
   strToU8(
@@ -25,9 +25,9 @@ const flow = (value = 'FAUSSE_VALEUR') =>
               inputs: {
                 host: { apiId: 'shared_commondataserviceforapps', operationId: 'UpdateRecord' },
                 parameters: {
-                  entityName: 'pfa_orders',
-                  'item/pfa_service': value,
-                  'item/pfa_ville': "@parameters('Zone (pfa_zone)')",
+                  entityName: 'ppa_orders',
+                  'item/ppa_service': value,
+                  'item/ppa_ville': "@parameters('Zone (ppa_zone)')",
                 },
               },
             },
@@ -46,32 +46,32 @@ describe('Exploration de la solution', () => {
     const { audit } = snapshot({ 'customizations.xml': xml })
     expect(audit.tables?.[0]).toMatchObject({
       name: 'Commandes',
-      logicalName: 'pfa_order',
+      logicalName: 'ppa_order',
       columns: [
         { name: 'Service', origin: 'custom', type: 'Texte' },
         { origin: 'standard', type: 'Date' },
       ],
     })
-    expect(markdown(audit)).toContain('pfa\\_service')
+    expect(markdown(audit)).toContain('ppa\\_service')
   })
   it('relie les noms de jeux de données, colonnes, variables et actions sans garder les valeurs', () => {
     const { audit } = snapshot({
       'customizations.xml': xml,
       'Workflows/action.json': flow(),
-      'environmentvariabledefinitions/pfa_zone/environmentvariabledefinition.xml': strToU8(
-        '<environmentvariabledefinition schemaname="pfa_Zone"><defaultvalue>FAUSSE_VALEUR</defaultvalue></environmentvariabledefinition>',
+      'environmentvariabledefinitions/ppa_zone/environmentvariabledefinition.xml': strToU8(
+        '<environmentvariabledefinition schemaname="ppa_Zone"><defaultvalue>FAUSSE_VALEUR</defaultvalue></environmentvariabledefinition>',
       ),
     })
     const { nodes } = explore(audit)
     const table = nodes.get('tables/0')!
-    expect(impact(table, 'pfa_service').direct[0]).toMatchObject({
+    expect(impact(table, 'ppa_service').direct[0]).toMatchObject({
       action: 'Écriture',
       path: 'Changer',
       target: { scope: 'flows', stepId: 's2' },
     })
     expect(impact(table, 'createdon').direct).toEqual([])
-    expect(nodes.get('param/pfa_zone')?.subtitle).toBe('Variable d’environnement')
-    expect(nodes.get('param/pfa_zone')?.incoming[0].from.name).toBe('Actualiser')
+    expect(nodes.get('param/ppa_zone')?.subtitle).toBe('Variable d’environnement')
+    expect(nodes.get('param/ppa_zone')?.incoming[0].from.name).toBe('Actualiser')
     expect(JSON.stringify(audit)).not.toContain('FAUSSE_VALEUR')
   })
   it('associe les contrôles à leurs colonnes et remonte les dépendances indirectes', () => {
@@ -117,7 +117,7 @@ describe('Exploration de la solution', () => {
     const { audit } = snapshot({
       'customizations.xml': xml,
       'Properties.json': strToU8('{"Name":"Test"}'),
-      'Src/Page.pa.yaml': strToU8('Screens:\n  Liste:\n    Properties:\n      Items: =pfa_order'),
+      'Src/Page.pa.yaml': strToU8('Screens:\n  Liste:\n    Properties:\n      Items: =ppa_order'),
     })
     expect(audit.tables).toBeUndefined()
     expect(audit.apps?.[0].sources[0].columns).toHaveLength(2)
@@ -134,15 +134,15 @@ describe('Exploration de la solution', () => {
     expect(changes[0].details[0].name).toContain('Test')
     expect(changes[1].details[0].name).toContain('Changer')
     expect(changes[0].details[0]).toMatchObject({ field: 'Text', masked: true })
-    expect(changes[1].details[0]).toMatchObject({ field: 'Paramètres · item/pfa_service', masked: true })
+    expect(changes[1].details[0]).toMatchObject({ field: 'Paramètres · item/ppa_service', masked: true })
     expect(JSON.stringify(changes)).not.toMatch(/ancienTest|nouveauTest/)
   })
   it('compare les propriétés des colonnes et les définitions de variables sans révéler leur valeur', () => {
     const version = (table: Uint8Array, value: string) =>
       snapshot({
         'customizations.xml': table,
-        'environmentvariabledefinitions/pfa_zone/environmentvariabledefinition.xml': strToU8(
-          '<environmentvariabledefinition schemaname="pfa_Zone"><defaultvalue>' +
+        'environmentvariabledefinitions/ppa_zone/environmentvariabledefinition.xml': strToU8(
+          '<environmentvariabledefinition schemaname="ppa_Zone"><defaultvalue>' +
             value +
             '</defaultvalue></environmentvariabledefinition>',
         ),
@@ -156,11 +156,11 @@ describe('Exploration de la solution', () => {
     const changes = compare(version(xml, 'avantTest'), version(updated, 'apresTest'))
     expect(changes[0].details).toMatchObject([
       {
-        name: 'Service · pfa_service',
+        name: 'Service · ppa_service',
         field: 'Type',
         before: 'Texte',
         after: 'Nombre',
-        target: { scope: 'data', column: 'pfa_service' },
+        target: { scope: 'data', column: 'ppa_service' },
       },
       { field: 'Obligatoire', before: 'Non', after: 'Oui' },
     ])
@@ -221,7 +221,7 @@ describe('Exploration de la solution', () => {
     const old = snapshot({ 'Workflows/A.json': flow(), 'customizations.xml': xml })
     const current = snapshot({
       'Workflows/B.json': strToU8('{"triggers":{},"actions":{}}'),
-      'customizations.xml': strToU8(strFromU8(xml).replace('pfa_service', 'pfa_region')),
+      'customizations.xml': strToU8(strFromU8(xml).replace('ppa_service', 'ppa_region')),
     })
     const changes = compare(old, current)
     expect(changes.map((c) => c.status).sort()).toEqual(['Ajout', 'Modification', 'Retrait'])
@@ -231,7 +231,7 @@ describe('Exploration de la solution', () => {
         .find((c) => c.kind === 'Données')
         ?.details.map((d) => d.name)
         .join(),
-    ).toContain('pfa_region')
+    ).toContain('ppa_region')
   })
   it('reconnaît les flux sans manifeste et écarte les documents annexes', async () => {
     const [result] = solutionExport(
@@ -254,7 +254,7 @@ describe('Exploration de la solution', () => {
     const [result] = solutionExport(raw, 'test.zip')
     const files = unzipSync(new Uint8Array(await result.file.arrayBuffer()))
     expect(result.skippedApps).toEqual(['Abimee.msapp'])
-    expect(strFromU8(files['tables.txt'])).toContain('pfa_service')
+    expect(strFromU8(files['tables.txt'])).toContain('ppa_service')
     expect(strFromU8(files['flux.txt'])).toContain('FAUSSE_VALEUR')
     expect(
       Object.values(files)

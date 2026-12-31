@@ -160,7 +160,7 @@ L’export accepte jusqu’à 128 Mio en entrée, 10 000 entrées par archive, 2
 
 ### Obtenir uniquement le schéma
 
-Dans **Données**, sélectionnez une application, choisissez les origines de colonnes à inclure et cliquez sur **Exporter le schéma LLM**. Cochez **Masquer les noms dans le TXT** pour remplacer les noms d’application, sources, colonnes et cibles de relations par des alias dans `schema-llm-masque.txt`. Ces alias `Schema_` sont propres au fichier et ne correspondent pas aux numéros du ZIP. Sans cette option, le fichier `schema-llm.txt` décrit toutes les sources de cette application, indépendamment de la recherche et de l’extrait ouvert. Il contient les noms techniques, libellés, types, clés, champs obligatoires, relations et indications d’origine. Par exemple, `pfa_referent` est une référence personnalisée vers `contact` dans la démo.
+Dans **Données**, sélectionnez une application, choisissez les origines de colonnes à inclure et cliquez sur **Exporter le schéma LLM**. Cochez **Masquer les noms dans le TXT** pour remplacer les noms d’application, sources, colonnes et cibles de relations par des alias dans `schema-llm-masque.txt`. Ces alias `Schema_` sont propres au fichier et ne correspondent pas aux numéros du ZIP. Sans cette option, le fichier `schema-llm.txt` décrit toutes les sources de cette application, indépendamment de la recherche et de l’extrait ouvert. Il contient les noms techniques, libellés, types, clés, champs obligatoires, relations et indications d’origine. Par exemple, `ppa_referent` est une référence personnalisée vers `contact` dans la démo.
 
 Le schéma utilise le modèle d’audit local. Les lignes, les formules brutes, les paramètres d’appel et les fichiers d’origine sont exclus. Les schémas reconstitués peuvent être incomplets.
 
@@ -202,6 +202,8 @@ Le rapport n’est pas enregistré par l’application. **Nouvel audit** quitte 
 Utilisez Node.js 24 et npm. La version est indiquée dans [`.nvmrc`](.nvmrc).
 
 ```sh
+git clone https://github.com/charles-godaert/power-flow-auditor.git power-platform-auditor
+cd power-platform-auditor
 npm ci
 npm run dev
 ```

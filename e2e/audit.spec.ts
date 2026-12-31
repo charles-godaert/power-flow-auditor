@@ -183,6 +183,34 @@ test('les règles sont filtrables par axe et la fenêtre se ferme au clavier', a
   await expect(dialog).toHaveCount(0)
 })
 
+test('le changement de nom conserve le thème et renouvelle uniquement le cache de cette installation', async ({
+  page,
+}) => {
+  // Préparer le stockage avant le premier enregistrement du service worker.
+  await page.goto('/platform.svg')
+  const { previous, other, prefix } = await page.evaluate(async () => {
+    localStorage.setItem('pfa-theme', 'dark')
+    const scope = encodeURIComponent(new URL('/', location.href).href)
+    const previous = 'power-flow-auditor:' + scope + ':v1'
+    const other =
+      'power-flow-auditor:' + encodeURIComponent(new URL('/autre/', location.href).href) + ':v1'
+    await caches.open(previous)
+    await caches.open(other)
+    return { previous, other, prefix: 'power-platform-auditor:' + scope + ':' }
+  })
+
+  await page.goto('/')
+  await page.waitForFunction(() => !!navigator.serviceWorker?.controller)
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  expect(await page.evaluate(() => localStorage.getItem('pfa-theme'))).toBeNull()
+  const names = await page.evaluate(() => caches.keys())
+  expect(names).not.toContain(previous)
+  expect(names).toContain(other)
+  expect(names.filter((name) => name.startsWith(prefix))).toHaveLength(1)
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+})
+
 test('une fois installée, l’application redémarre et génère le diagramme hors ligne', async ({
   page,
   context,
@@ -255,7 +283,7 @@ test('Power Apps hors ligne, relations Dataverse et extrait SharePoint privé', 
   expect(file.suggestedFilename()).toBe('schema-llm.txt')
   const fields = await readFile(await file.path(), 'utf8')
   expect(fields).toContain('Col\tService\tTexte')
-  expect(fields).toContain('Col\tpfa_referent\tRéférence')
+  expect(fields).toContain('Col\tppa_referent\tRéférence')
   expect(fields).not.toContain('Col\tTitle\t')
   expect(fields).not.toContain(marker)
   await page.getByRole('button', { name: 'Exporter', exact: true }).click()
@@ -429,7 +457,7 @@ test('les collections restent dans Applications et les longues listes sont reche
       JSON.stringify({
         DataSources: [
           { Name: 'colLocale', Type: 'CollectionDataSourceInfo' },
-          { Name: 'Contacts', Type: 'NativeCDSDataSourceInfo', Columns: [{ Name: 'pfa_reference' }] },
+          { Name: 'Contacts', Type: 'NativeCDSDataSourceInfo', Columns: [{ Name: 'ppa_reference' }] },
           {
             Name: name,
             ApiId: 'shared_sharepointonline',

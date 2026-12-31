@@ -263,22 +263,22 @@ describe('Origine des colonnes et constats des sources', () => {
       Type: 'NativeCDSDataSourceInfo',
       EntityMetadata: {
         Attributes: [
-          { LogicalName: 'pfa_id', IsPrimaryId: true, IsCustomAttribute: true },
-          { LogicalName: 'pfa_interne', IsCustomAttribute: false },
-          { LogicalName: 'pfa_montant', IsCustomAttribute: true },
-          { LogicalName: 'pfa_montant_base', IsCustomAttribute: true },
-          { LogicalName: 'pfa_clientname', AttributeOf: 'pfa_client', IsCustomAttribute: true },
-          { LogicalName: 'pfa_client', IsCustomAttribute: true },
+          { LogicalName: 'ppa_id', IsPrimaryId: true, IsCustomAttribute: true },
+          { LogicalName: 'ppa_interne', IsCustomAttribute: false },
+          { LogicalName: 'ppa_montant', IsCustomAttribute: true },
+          { LogicalName: 'ppa_montant_base', IsCustomAttribute: true },
+          { LogicalName: 'ppa_clientname', AttributeOf: 'ppa_client', IsCustomAttribute: true },
+          { LogicalName: 'ppa_client', IsCustomAttribute: true },
           { LogicalName: 'emailaddress1', IsCustomAttribute: false },
-          { LogicalName: 'pfa_statut' },
+          { LogicalName: 'ppa_statut' },
           { LogicalName: 'createdon' },
         ],
       },
     }).sources
     expect(source.columns.filter((c) => c.origin === 'custom').map((c) => c.logicalName)).toEqual([
-      'pfa_montant',
-      'pfa_client',
-      'pfa_statut',
+      'ppa_montant',
+      'ppa_client',
+      'ppa_statut',
     ])
   })
   it('garde le classement des colonnes copiées et isole les constats de structure', () => {
